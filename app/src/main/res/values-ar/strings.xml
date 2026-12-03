@@ -301,4 +301,8 @@
     <string name="li_title">فاحص الواجهة</string>
     <string name="li_empty_page">لا توجد عناصر في هذه الصفحة بعد</string>
     <string name="li_children_count">%1$d عنصر فرعي</string>
+    <string name="li_live_inspect">فحص مباشر</string>
+    <string name="li_live_waiting">جارٍ سؤال التطبيق الشغّال…</string>
+    <string name="li_live_failed">لا يوجد رد — تأكد أن التطبيق المبني (debug) شغّال</string>
+    <string name="li_live_success">استُلمت الشجرة المباشرة من %1$s</string>
 </resources>

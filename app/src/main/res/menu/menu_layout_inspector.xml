@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_li_live"
+        android:icon="@drawable/ic_mtrl_search"
+        android:title="@string/li_live_inspect"
+        app:showAsAction="always" />
+</menu>

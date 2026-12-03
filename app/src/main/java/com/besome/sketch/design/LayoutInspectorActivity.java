@@ -1,10 +1,18 @@
 package com.besome.sketch.design;
 
 import android.annotation.SuppressLint;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -20,12 +28,19 @@ import com.besome.sketch.beans.ViewBean;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import a.a.a.jC;
+import a.a.a.lC;
+import a.a.a.yB;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ItemLayoutInspectorNodeBinding;
@@ -63,6 +78,8 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
         toolbar.setTitle(R.string.li_title);
         toolbar.setSubtitle(xmlName + ".xml");
         toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
+        toolbar.inflateMenu(R.menu.menu_layout_inspector);
+        toolbar.setOnMenuItemClickListener(this::onMenuItemClicked);
 
         RecyclerView recycler = findViewById(R.id.view_tree);
         recycler.setLayoutManager(new LinearLayoutManager(this));
@@ -70,6 +87,284 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
         recycler.setAdapter(adapter);
 
         new Thread(this::loadTree).start();
+    }
+
+    private boolean onMenuItemClicked(MenuItem item) {
+        if (item.getItemId() == R.id.action_li_live) {
+            requestLiveInspect();
+            return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------ live inspect
+
+    private static final String ACTION_REQUEST =
+            SketchInspectorContract.ACTION_REQUEST;
+    private static final String ACTION_RESPONSE =
+            SketchInspectorContract.ACTION_RESPONSE;
+    private static final String EXTRA_REPLY_PACKAGE =
+            SketchInspectorContract.EXTRA_REPLY_PACKAGE;
+    private static final String EXTRA_TOKEN = SketchInspectorContract.EXTRA_TOKEN;
+    private static final String EXTRA_JSON = SketchInspectorContract.EXTRA_JSON;
+
+    /** Type-safe mirror of the constants inside the injected SketchInspector
+     * class (the injected source is not on this app's compile classpath). */
+    private static final class SketchInspectorContract {
+        static final String ACTION_REQUEST = "pro.sketchware.devtools.INSPECT_REQUEST";
+        static final String ACTION_RESPONSE = "pro.sketchware.devtools.INSPECT_RESPONSE";
+        static final String EXTRA_REPLY_PACKAGE = "reply_pkg";
+        static final String EXTRA_TOKEN = "token";
+        static final String EXTRA_JSON = "json";
+    }
+
+    private final Handler liveHandler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean liveBusy = new AtomicBoolean(false);
+    private final LiveAdapter liveAdapter = new LiveAdapter();
+    private BroadcastReceiver liveReceiver;
+    private final List<LiveNode> liveNodes = new ArrayList<>();
+
+    /** Asks the built, running project APK for its real view tree. The injected
+     * SketchInspector class answers with a broadcast carrying measured
+     * positions and sizes in px. */
+    private void requestLiveInspect() {
+        if (!liveBusy.compareAndSet(false, true)) {
+            return; // a request is already in flight
+        }
+        String targetPackage = yB.c(lC.b(scId), "my_sc_pkg_name");
+        if (targetPackage == null || targetPackage.isEmpty()) {
+            liveBusy.set(false);
+            SketchwareUtil.toastError(getString(R.string.li_live_failed));
+            return;
+        }
+        String token = UUID.randomUUID().toString();
+        liveReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (!token.equals(intent.getStringExtra(EXTRA_TOKEN))) {
+                    return; // stale response from an earlier request
+                }
+                liveHandler.removeCallbacksAndMessages(null);
+                String json = intent.getStringExtra(EXTRA_JSON);
+                try {
+                    unregisterReceiver(liveReceiver);
+                } catch (Exception ignored) {
+                }
+                liveReceiver = null;
+                liveBusy.set(false);
+                if (json == null) {
+                    SketchwareUtil.toastError(getString(R.string.li_live_failed));
+                    return;
+                }
+                try {
+                    parseLiveResult(new JSONObject(json));
+                } catch (Exception badJson) {
+                    SketchwareUtil.toastError(getString(R.string.li_live_failed));
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(ACTION_RESPONSE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(liveReceiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(liveReceiver, filter);
+        }
+
+        Intent request = new Intent(ACTION_REQUEST);
+        request.setPackage(targetPackage);
+        request.putExtra(EXTRA_REPLY_PACKAGE, getPackageName());
+        request.putExtra(EXTRA_TOKEN, token);
+        sendBroadcast(request);
+
+        SketchwareUtil.toast(getString(R.string.li_live_waiting));
+        liveHandler.postDelayed(() -> {
+            if (liveReceiver != null) {
+                try {
+                    unregisterReceiver(liveReceiver);
+                } catch (Exception ignored) {
+                }
+                liveReceiver = null;
+            }
+            liveBusy.set(false);
+            SketchwareUtil.toastError(getString(R.string.li_live_failed));
+        }, 8000);
+    }
+
+    /** Converts the received runtime JSON into the flat display list. */
+    private void parseLiveResult(JSONObject result) {
+        try {
+            liveNodes.clear();
+            JSONObject tree = result.optJSONObject("tree");
+            if (tree != null) {
+                buildLiveNodes(tree, 0);
+            }
+            String activity = result.optString("activity", "");
+            ((MaterialToolbar) findViewById(R.id.toolbar)).setSubtitle(
+                    activity.isEmpty() ? "live" : activity);
+            ((RecyclerView) findViewById(R.id.view_tree)).setAdapter(liveAdapter);
+            liveAdapter.rebuild();
+            SketchwareUtil.toast(getString(R.string.li_live_success,
+                    result.optString("pkg", "")));
+        } catch (Exception e) {
+            SketchwareUtil.toastError(getString(R.string.li_live_failed));
+        }
+    }
+
+    private void buildLiveNodes(JSONObject node, int depth) {
+        liveNodes.add(new LiveNode(node, depth));
+        JSONArray children = node.optJSONArray("children");
+        if (children != null) {
+            for (int i = 0; i < children.length(); i++) {
+                JSONObject child = children.optJSONObject(i);
+                if (child != null) {
+                    buildLiveNodes(child, depth + 1);
+                }
+            }
+        }
+    }
+
+    private static class LiveNode {
+        final JSONObject data;
+        final int depth;
+        boolean expanded;
+
+        LiveNode(JSONObject data, int depth) {
+            this.data = data;
+            this.depth = depth;
+        }
+
+        String getClassName() {
+            String cls = data.optString("cls", "View");
+            int dot = cls.lastIndexOf('.');
+            return dot >= 0 ? cls.substring(dot + 1) : cls;
+        }
+
+        boolean hasChildren() {
+            return data.optJSONArray("children") != null;
+        }
+
+        int childCount() {
+            JSONArray children = data.optJSONArray("children");
+            return children == null ? 0 : children.length();
+        }
+    }
+
+    private class LiveAdapter extends RecyclerView.Adapter<TreeViewHolder> {
+        private final List<LiveNode> visible = new ArrayList<>();
+
+        void rebuild() {
+            visible.clear();
+            appendExpanded(liveNodes, visible);
+            notifyDataSetChanged();
+        }
+
+        private void appendExpanded(List<LiveNode> all, List<LiveNode> out) {
+            for (LiveNode node : all) {
+                out.add(node);
+                if (node.hasChildren() && node.expanded) {
+                    appendExpanded(childrenOf(all, node), out);
+                }
+            }
+        }
+
+        private List<LiveNode> childrenOf(List<LiveNode> all, LiveNode parent) {
+            List<LiveNode> children = new ArrayList<>();
+            boolean afterParent = false;
+            for (LiveNode node : all) {
+                if (afterParent && node.depth <= parent.depth) break;
+                if (afterParent && node.depth == parent.depth + 1) children.add(node);
+                if (!afterParent && node.data == parent.data) afterParent = true;
+            }
+            return children;
+        }
+
+        @NonNull
+        @Override
+        public TreeViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            ItemLayoutInspectorNodeBinding binding =
+                    ItemLayoutInspectorNodeBinding.inflate(
+                            LayoutInflater.from(parent.getContext()), parent, false);
+            return new LiveTreeViewHolder(binding);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull TreeViewHolder holder, int position) {
+            ((LiveTreeViewHolder) holder).bindLive(visible.get(position));
+        }
+
+        @Override
+        public int getItemCount() {
+            return visible.size();
+        }
+    }
+
+    private class LiveTreeViewHolder extends TreeViewHolder {
+        LiveTreeViewHolder(ItemLayoutInspectorNodeBinding binding) {
+            super(binding);
+        }
+
+        void bindLive(LiveNode node) {
+            JSONObject data = node.data;
+            binding.tvType.setText(node.getClassName());
+            String id = data.optString("id", null);
+            binding.tvId.setText(id == null || id.isEmpty()
+                    ? getString(R.string.li_no_id) : "@" + id);
+            if (node.hasChildren()) {
+                binding.tvChildren.setVisibility(View.VISIBLE);
+                binding.tvChildren.setText(getString(R.string.li_children_count,
+                        node.childCount()));
+            } else {
+                binding.tvChildren.setVisibility(View.GONE);
+            }
+            binding.chevron.setVisibility(node.hasChildren() ? View.VISIBLE : View.INVISIBLE);
+            binding.chevron.setRotation(node.expanded ? 0f : -90f);
+            binding.row.setPaddingRelative(
+                    SketchwareUtil.dpToPx(12 + node.depth * 14),
+                    binding.row.getPaddingTop(),
+                    SketchwareUtil.dpToPx(12),
+                    binding.row.getPaddingBottom());
+
+            binding.detailsCard.setVisibility(node.expanded ? View.VISIBLE : View.GONE);
+            if (node.expanded) {
+                binding.detailsContainer.removeAllViews();
+                bindLiveDetails(binding.detailsContainer, node);
+            }
+
+            binding.row.setOnClickListener(v -> {
+                node.expanded = !node.expanded;
+                liveAdapter.rebuild();
+            });
+        }
+
+        private void bindLiveDetails(ViewGroup container, LiveNode node) {
+            JSONObject data = node.data;
+            float density = (float) data.optDouble("density", 1.0);
+            addDetail(container, "class", data.optString("cls", ""));
+            int w = data.optInt("w"), h = data.optInt("h");
+            addDetail(container, "measured", pxToDp(w, density) + " × "
+                    + pxToDp(h, density) + " dp  (" + w + " × " + h + " px)");
+            int x = data.optInt("x"), y = data.optInt("y");
+            addDetail(container, "position", pxToDp(x, density) + ", "
+                    + pxToDp(y, density) + " dp");
+            addDetail(container, "visibility", data.optString("vis", "visible"));
+            if (data.has("alpha")) {
+                addDetail(container, "alpha", String.valueOf(data.optDouble("alpha")));
+            }
+            JSONArray pad = data.optJSONArray("pad");
+            if (pad != null && pad.length() == 4 && (pad.optInt(0) != 0 || pad.optInt(1) != 0
+                    || pad.optInt(2) != 0 || pad.optInt(3) != 0)) {
+                addDetail(container, "padding", pad.optInt(0) + " · " + pad.optInt(1)
+                        + " · " + pad.optInt(2) + " · " + pad.optInt(3) + " px");
+            }
+            String text = data.optString("text", null);
+            if (text != null && !text.isEmpty()) {
+                addDetail(container, "text", "\"" + text + "\"");
+            }
+        }
+
+        private static String pxToDp(int px, float density) {
+            return String.format("%.0f", px / density);
+        }
     }
 
     private void loadTree() {

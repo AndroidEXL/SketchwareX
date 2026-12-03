@@ -838,6 +838,10 @@ ACTION_VIEW
     <string name="li_title">Layout Inspector</string>
     <string name="li_empty_page">This page has no views yet</string>
     <string name="li_children_count">%1$d children</string>
+    <string name="li_live_inspect">Live inspect</string>
+    <string name="li_live_waiting">Asking the running app…</string>
+    <string name="li_live_failed">No response — make sure the built app (debug) is running</string>
+    <string name="li_live_success">Live tree received from %1$s</string>
     <string name="design_drawer_menu_subtitle_logcat_reader">Read logs from enabled projects</string>
     <string name="myprojects_list_menu_title_restore_projects">Restore Projects</string>
     <string name="code_shrinker_use_r8">Use R8</string>

@@ -443,6 +443,16 @@ public class yq {
 
         String javaDir = FileUtil.getExternalStorageDir() + "/.sketchware/data/" + sc_id + "/files/java/";
 
+        /* The Dev Tools layout inspector hooks into SketchApplication, so its class
+         * must exist in every generated project for the generated source to compile.
+         * At runtime it only answers when the build is debuggable. */
+        String inspectorContent = fileUtil.b(
+                context,
+                "debug" + File.separator + "SketchInspector.java"
+        );
+        inspectorContent = PACKAGE_PLACEHOLDER_PATTERN.matcher(inspectorContent).replaceAll(packageName);
+        fileUtil.b(javaFilesPath + File.separator + packageNameAsFolders + File.separator + "SketchInspector.java", inspectorContent);
+
         File debugActivityFile = new File(javaDir, "DebugActivity.java");
         if (!debugActivityFile.exists()) {
             String debugActivityContent = fileUtil.b(

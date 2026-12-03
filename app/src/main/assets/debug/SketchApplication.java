@@ -18,6 +18,11 @@ public class SketchApplication extends Application {
     public void onCreate() {
         mApplicationContext = getApplicationContext();
 
+        try {
+            SketchInspector.register(this);
+        } catch (Throwable ignored) {
+        }
+
         Thread.setDefaultUncaughtExceptionHandler(
                 new Thread.UncaughtExceptionHandler() {
                     @Override
