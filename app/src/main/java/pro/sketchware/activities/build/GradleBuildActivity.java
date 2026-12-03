@@ -49,6 +49,8 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
     private ScrollView logScroll;
     private boolean buildFinished;
     private boolean logUpdatePending;
+    /** sc_ids with a live gradle session - prevents a second build from starting. */
+    private static final java.util.Set<String> ACTIVE_BUILDS = new java.util.HashSet<>();
 
     @SuppressLint("SetTextI18n")
     @Override
