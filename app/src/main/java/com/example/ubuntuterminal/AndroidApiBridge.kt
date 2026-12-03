@@ -64,6 +64,7 @@ object AndroidApiBridge {
      * busy port - or an OEM killing one of our components - can never take
      * the bridge down for good. It only dies with the process itself.
      */
+    @JvmStatic
     fun start(context: Context) {
         if (wantRun) return
         wantRun = true
