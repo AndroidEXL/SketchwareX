@@ -36,6 +36,7 @@
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.SketchwarePro"
         android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic"
         tools:targetApi="p">
         <activity
             android:name="pro.sketchware.activities.debug.RemoteDebugActivity"
