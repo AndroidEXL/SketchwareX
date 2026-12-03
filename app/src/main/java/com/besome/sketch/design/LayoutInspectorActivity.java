@@ -640,8 +640,8 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
         }
     }
 
-    private class TreeViewHolder extends RecyclerView.ViewHolder {
-        private final ItemLayoutInspectorNodeBinding binding;
+    class TreeViewHolder extends RecyclerView.ViewHolder {
+        final ItemLayoutInspectorNodeBinding binding;
 
         TreeViewHolder(ItemLayoutInspectorNodeBinding binding) {
             super(binding.getRoot());

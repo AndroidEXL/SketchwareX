@@ -838,6 +838,7 @@ ACTION_VIEW
     <string name="li_title">Layout Inspector</string>
     <string name="li_empty_page">This page has no views yet</string>
     <string name="li_children_count">%1$d children</string>
+    <string name="li_no_id">no id</string>
     <string name="design_drawer_menu_title_color_picker">Color Picker</string>
     <string name="design_drawer_menu_description_color_picker">Pick a colour from anywhere on screen</string>
     <string name="cp_title">Color Picker</string>

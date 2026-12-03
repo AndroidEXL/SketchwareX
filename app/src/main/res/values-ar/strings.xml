@@ -301,6 +301,7 @@
     <string name="li_title">فاحص الواجهة</string>
     <string name="li_empty_page">لا توجد عناصر في هذه الصفحة بعد</string>
     <string name="li_children_count">%1$d عنصر فرعي</string>
+    <string name="li_no_id">بدون معرف</string>
     <string name="design_drawer_menu_title_color_picker">منتقي الألوان</string>
     <string name="design_drawer_menu_description_color_picker">التقط لونًا من أي مكان على الشاشة</string>
     <string name="cp_title">منتقي الألوان</string>
