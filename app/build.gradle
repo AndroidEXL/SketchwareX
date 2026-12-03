@@ -87,6 +87,8 @@ configurations.configureEach { configuration ->
 
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
+    // hidden-API stubs: compile against, never packaged (provided by device framework at runtime)
+    compileOnly fileTree(dir: "libs-stubs", include: ["*.jar"])
 
     // NewBlackbox virtual engine (Run With Emulator)
     implementation project(':Bcore')

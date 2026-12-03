@@ -81,7 +81,7 @@ class TermViewClient(private val activity: MainActivity) : TerminalViewClient {
             val up = codePoint - 32
             activity.completion.onChar(up, ctrlDown)
             activity.extraKeys.consumeToggles()
-            TerminalManager.activeSession?.write(up.toChar().toString())
+            TerminalManager.activeSession?.write(up.toInt().toChar().toString())
             return true
         }
         // feed the completion bar first (alt state must still be visible)
