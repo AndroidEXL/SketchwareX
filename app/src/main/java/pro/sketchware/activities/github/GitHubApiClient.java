@@ -32,7 +32,7 @@ public final class GitHubApiClient {
 
     public static final String CLIENT_ID = "Ov23lidRRosu70RaZoHN";
     /** Full repository access incl. creating/deleting repos and contents. */
-    public static final String SCOPE = "repo delete_repo";
+    public static final String SCOPE = "repo delete_repo workflow";
 
     private static final String API = "https://api.github.com";
     private static final Gson gson = new Gson();

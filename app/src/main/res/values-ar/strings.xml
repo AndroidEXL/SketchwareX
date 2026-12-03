@@ -264,9 +264,11 @@
     <string name="gb_not_ready">الترنمل مش مهيأ — اتعمل المسار، وكمّل التجهيز من صفحة الترنمل</string>
     <string name="gb_prepare_failed">تعذر تجهيز فولدر مشروع الجرادل</string>
     <string name="gb_finished">انتهت جلسة البناء</string>
+    <string name="gb_already_running">يوجد بناء لهذا المشروع شغال بالفعل في جلسة خلفية. انتظر انتهاءه (أو اخرج من صفحة الترمينال) قبل بدء بناء جديد.</string>
     <string name="gb_exit">خروج من البناء</string>
     <string name="ga_title">بناء GitHub Actions</string>
     <string name="ga_need_login">سجل دخول GitHub الأول</string>
+    <string name="ga_workflow_scope_error">رفض GitHub رفع ملف الـ workflow (%1$s).\nالحل: سجّل الخروج من GitHub في التطبيق ثم سجّل الدخول من جديد (الدخول الجديد يمنح صلاحية الـ workflow). لو ما زالت المشكلة، أضف صلاحية \"Workflows\" لتطبيق GitHub المستخدم في تسجيل الدخول.</string>
     <string name="ga_uploading">جاري رفع المشروع إلى GitHub…</string>
     <string name="ga_workflow">جاري إنشاء ملف البناء…</string>
     <string name="ga_waiting">في انتظار بدء البناء…</string>

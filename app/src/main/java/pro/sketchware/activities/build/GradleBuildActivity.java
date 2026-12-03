@@ -70,7 +70,7 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
         toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
         toolbar.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.action_gb_exit) {
-                if (session != null) session.finishIfRunning();
+                exitGracefully();
                 finish();
                 return true;
             }
@@ -101,6 +101,14 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
     }
 
     private void startBuildSession() {
+        if (!ACTIVE_BUILDS.add(scId)) {
+            // A gradle session for this project is still alive (orphaned from a
+            // previous exit). Never start a second build on top of it.
+            statusText.setText(R.string.gb_finished);
+            appendLog("=== " + getString(R.string.gb_already_running) + " ===");
+            buildFinished = true;
+            return;
+        }
         if (!prepareGradleProject()) {
             statusText.setText(R.string.gb_prepare_failed);
             appendLog("=== ERROR: could not prepare " + gradleDir + " ===");
@@ -334,6 +342,7 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
     @Override
     public void onSessionFinished(TerminalSession finishedSession) {
         buildFinished = true;
+        ACTIVE_BUILDS.remove(scId);
         refreshTranscript();
         statusText.setText(R.string.gb_finished);
         SketchwareUtil.toast(getString(R.string.gb_finished));
@@ -394,11 +403,29 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
     public void logStackTrace(String tag, Exception e) {
     }
 
+    private void exitGracefully() {
+        // Ctrl-C interrupts the foreground command (gradle/java/curl) directly -
+        // SIGKILL on the shell alone would orphan it and it would keep running
+        // (and eating memory) in the background after the page is gone.
+        if (session != null && session.isRunning() && !buildFinished) {
+            session.write("\u0003");
+            handler.postDelayed(() -> {
+                if (session != null) {
+                    session.finishIfRunning();
+                }
+            }, 700);
+        }
+    }
+
     @Override
     public void onDestroy() {
         super.onDestroy();
+        // never let pending posts (delayed build start / command write) fire
+        // against a destroyed page or a dead session
+        handler.removeCallbacksAndMessages(null);
         if (session != null && !buildFinished) {
             session.finishIfRunning();
         }
+        ACTIVE_BUILDS.remove(scId);
     }
 }

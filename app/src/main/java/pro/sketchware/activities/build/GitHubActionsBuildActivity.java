@@ -17,6 +17,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -137,11 +138,21 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
             } catch (Exception missing) {
                 // new workflow file
             }
-            GitHubApiClient.putFileContent(token, fullName,
-                    ".github/workflows/android-build.yml",
-                    buildWorkflowYaml(), "Add Android build workflow", "main",
-                    existing == null ? null : existing[1]);
-            post(() -> appendLog("Build workflow is in place - the push starts the run"));
+            try {
+                GitHubApiClient.putFileContent(token, fullName,
+                        ".github/workflows/android-build.yml",
+                        buildWorkflowYaml(), "Add Android build workflow", "main",
+                        existing == null ? null : existing[1]);
+                post(() -> appendLog("Build workflow is in place - the push starts the run"));
+            } catch (Exception workflowError) {
+                if (existing != null) {
+                    // an older workflow already triggers on push - keep going with it
+                    post(() -> appendLog("WARNING: workflow update rejected, using the existing workflow"));
+                } else {
+                    throw new IOException(getString(
+                            R.string.ga_workflow_scope_error, workflowError.getMessage()), workflowError);
+                }
+            }
 
             // 4) watch the run live
             watchRun(token, fullName);
