@@ -298,6 +298,11 @@ public class LogCatService extends Service {
 
         String packageName = entry.packageName;
         if ("unknown".equals(packageName)) return;
+        // never notify about our own logs: harmless framework/ColorOS warnings
+        // (e.g. "No package ID xx found for ID 0x...") would otherwise pop up
+        // as scary "Error in Sketchware Pro" notifications on the home screen.
+        // The LogCat page still shows everything.
+        if (getPackageName().equals(packageName)) return;
         if (!isUserApp(packageName)) return;
 
         Set<String> selected = LogCatPrefs.loadSelectedPackages(this);
