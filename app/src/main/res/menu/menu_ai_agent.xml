@@ -1,0 +1,15 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_chat_history"
+        android:icon="@drawable/ic_mtrl_history"
+        android:title="@string/ai_agent_history_title"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_ai_settings"
+        android:icon="@drawable/ic_mtrl_settings"
+        android:title="@string/ai_agent_settings_title"
+        app:showAsAction="always" />
+</menu>

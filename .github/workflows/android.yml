@@ -1,0 +1,80 @@
+name: Build Sketchware Pro APK
+
+# Builds the Sketchware Pro IDE itself (all modules incl. Bcore native code)
+# and uploads debug + release APKs as artifacts.
+#
+# Optional secrets:
+#   GOOGLE_SERVICES_JSON - full google-services.json content for real Firebase.
+#                          When absent, a placeholder file is generated so the
+#                          build passes (Firebase/Crashlytics stay inert).
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          lfs: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle (caching)
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Prepare google-services.json
+        env:
+          JSON_CONTENT: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$JSON_CONTENT" ]; then
+            printf '%s\n' "$JSON_CONTENT" > app/google-services.json
+            echo "Using google-services.json from the GOOGLE_SERVICES_JSON secret."
+          else
+            echo "ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiMDAwMDAwMDAwMDAwIiwKICAgICJwcm9qZWN0X2lkIjogInNrZXRjaHdhcmUtcHJvLWxvY2FsIiwKICAgICJzdG9yYWdlX2J1Y2tldCI6ICJza2V0Y2h3YXJlLXByby1sb2NhbC5hcHBzcG90LmNvbSIKICB9LAogICJjbGllbnQiOiBbCiAgICB7CiAgICAgICJjbGllbnRfaW5mbyI6IHsKICAgICAgICAibW9iaWxlc2RrX2FwcF9pZCI6ICIxOjAwMDAwMDAwMDAwMDphbmRyb2lkOjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLAogICAgICAgICJhbmRyb2lkX2NsaWVudF9pbmZvIjogewogICAgICAgICAgInBhY2thZ2VfbmFtZSI6ICJwcm8uc2tldGNod2FyZSIKICAgICAgICB9CiAgICAgIH0sCiAgICAgICJvYXV0aF9jbGllbnQiOiBbXSwKICAgICAgImFwaV9rZXkiOiBbCiAgICAgICAgewogICAgICAgICAgImN1cnJlbnRfa2V5IjogIkFJemFTeUEtUGxhY2Vob2xkZXItS2V5LTAwMDAwMDAwMDAwMDAwMDAwMDAiCiAgICAgICAgfQogICAgICBdLAogICAgICAic2VydmljZXMiOiB7CiAgICAgICAgImFwcGludml0ZV9zZXJ2aWNlIjogewogICAgICAgICAgIm90aGVyX3BsYXRmb3JtX29hdXRoX2NsaWVudCI6IFtdCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXSwKICAiY29uZmlndXJhdGlvbl92ZXJzaW9uIjogIjEiCn0=" | base64 -d > app/google-services.json
+            echo "GOOGLE_SERVICES_JSON secret not set - wrote a placeholder (Firebase/Crashlytics stay inert)."
+          fi
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Set short commit hash
+        id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Rename APKs
+        run: |
+          mv app/build/outputs/apk/debug/app-debug.apk \
+             app/build/outputs/apk/debug/SketchwarePro-debug-${{ steps.sha.outputs.short }}.apk
+          mv app/build/outputs/apk/release/app-release.apk \
+             app/build/outputs/apk/release/SketchwarePro-release-${{ steps.sha.outputs.short }}.apk
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: SketchwarePro-debug-${{ steps.sha.outputs.short }}
+          path: app/build/outputs/apk/debug/SketchwarePro-debug-*.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: SketchwarePro-release-${{ steps.sha.outputs.short }}
+          path: app/build/outputs/apk/release/SketchwarePro-release-*.apk
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_gb_exit"
+        android:icon="@drawable/ic_mtrl_exit"
+        android:title="@string/gb_exit"
+        app:showAsAction="ifRoom" />
+</menu>

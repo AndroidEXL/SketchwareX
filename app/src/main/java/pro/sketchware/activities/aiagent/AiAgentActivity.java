@@ -1,0 +1,385 @@
+package pro.sketchware.activities.aiagent;
+
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ListView;
+
+import androidx.annotation.Nullable;
+
+import com.besome.sketch.lib.base.BaseAppCompatActivity;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
+import com.google.gson.JsonObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import mod.hey.studios.util.Helper;
+import pro.sketchware.R;
+import pro.sketchware.activities.aiagent.models.AiSettings;
+import pro.sketchware.activities.aiagent.models.ChatItem;
+import pro.sketchware.activities.aiagent.models.ChatSession;
+import pro.sketchware.utility.FileUtil;
+import pro.sketchware.utility.SketchwareUtil;
+
+/**
+ * Ai Agent chat screen. The chat ListView mixes user messages, AI messages and
+ * expandable terminal command nodes (tree). Run starts an agent loop that talks
+ * to the configured API, executes terminal commands in the UbuntuTerminal session
+ * and applies file edits to the project. Stop halts the bot and the terminal.
+ */
+public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistoryBottomSheet.Listener {
+
+    private static final int MAX_AGENT_STEPS = 12;
+    private static final long COMMAND_TIMEOUT_MS = 90000;
+
+    private AiChatStore store;
+    private AiSettings settings;
+    private final TerminalController terminal = new TerminalController();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private ChatSession chat;
+    private ChatAdapter adapter;
+    private final List<ChatItem> items = new ArrayList<>();
+
+    private volatile boolean running;
+    private volatile boolean stopRequested;
+    private MaterialButton runStopButton;
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        enableEdgeToEdgeNoContrast();
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_ai_agent);
+
+        store = new AiChatStore(getIntent().getStringExtra("sc_id"));
+        settings = store.loadSettings(this);
+        chat = ChatSession.createNew(defaultChatName());
+
+        ListView chatListView = findViewById(R.id.chatListView);
+        adapter = new ChatAdapter(this, items);
+        chatListView.setAdapter(adapter);
+
+        MaterialToolbar toolbar = findViewById(R.id.topAppBar);
+        toolbar.setTitle(chat.name);
+        toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
+        toolbar.inflateMenu(R.menu.menu_ai_agent);
+        toolbar.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.action_chat_history) {
+                showHistory();
+                return true;
+            } else if (id == R.id.action_ai_settings) {
+                launchSettings();
+                return true;
+            }
+            return false;
+        });
+
+        runStopButton = findViewById(R.id.runStopButton);
+        runStopButton.setOnClickListener(v -> {
+            if (running) {
+                stopAgent();
+            } else {
+                startAgent();
+            }
+        });
+
+        findViewById(R.id.sendButton).setOnClickListener(v -> sendUserMessage());
+        updateEmptyState();
+    }
+
+    private String defaultChatName() {
+        return Helper.getResString(R.string.ai_agent_title) + " · " + Helper.getResString(R.string.ai_agent_new_chat);
+    }
+
+    //region User input
+
+    private void sendUserMessage() {
+        EditText input = findViewById(R.id.messageInput);
+        String text = Helper.getText(input).trim();
+        if (text.isEmpty()) return;
+
+        items.add(ChatItem.user(text));
+        chat.items = items;
+        store.saveChat(chat);
+        input.setText("");
+
+        adapter.notifyDataSetChanged();
+        updateEmptyState();
+        if (!running) {
+            startAgent();
+        }
+    }
+
+    //endregion
+
+    //region Agent loop
+
+    private void startAgent() {
+        if (running || items.isEmpty()) {
+            if (items.isEmpty()) {
+                SketchwareUtil.toastError(Helper.getResString(R.string.ai_agent_empty_title));
+            }
+            return;
+        }
+        // First user message names the chat so history entries are recognizable.
+        if (chat.items.isEmpty()) {
+            chat.name = firstLine(items.get(0).text, 40);
+            ((MaterialToolbar) findViewById(R.id.topAppBar)).setTitle(chat.name);
+        }
+
+        running = true;
+        stopRequested = false;
+        updateRunButton();
+        store.saveChat(chat);
+
+        executor.execute(this::agentLoop);
+    }
+
+    private void agentLoop() {
+        try {
+            if (!terminal.ensureStarted(this)) {
+                postError(Helper.getResString(R.string.ai_agent_terminal_unavailable));
+                return;
+            }
+
+            for (int step = 0; step < MAX_AGENT_STEPS && !stopRequested; step++) {
+                List<JsonObject> messages = buildApiMessages();
+                String content = AiApiClient.chat(settings, messages);
+                if (stopRequested) break;
+
+                List<BlockParser.Block> blocks = BlockParser.parse(content);
+                boolean executedCommand = false;
+
+                for (BlockParser.Block block : blocks) {
+                    if (stopRequested) break;
+                    switch (block.type) {
+                        case BlockParser.TYPE_MSG -> postAiMessage(block.text, content);
+                        case BlockParser.TYPE_EDIT -> applyEdit(block);
+                        case BlockParser.TYPE_TERM -> {
+                            executedCommand = true;
+                            runTerminalCommand(block.text);
+                        }
+                    }
+                }
+
+                if (!executedCommand) break; // the model is done acting
+            }
+
+            if (!stopRequested) {
+                postInfo(Helper.getResString(R.string.ai_agent_done));
+            }
+        } catch (Exception e) {
+            if (!stopRequested) {
+                postError(Helper.getResString(R.string.ai_agent_api_failed, AiApiClient.describe(e)));
+            }
+        } finally {
+            running = false;
+            main.post(() -> {
+                updateRunButton();
+                store.saveChat(chat);
+                SketchwareUtil.toast(Helper.getResString(R.string.ai_agent_saved));
+            });
+        }
+    }
+
+    private void runTerminalCommand(String command) {
+        ChatItem item = ChatItem.terminal(command);
+        int position;
+        synchronized (items) {
+            items.add(item);
+            chat.items = items;
+            position = items.size() - 1;
+        }
+        postAdapterChanged();
+
+        TerminalController.Result result = terminal.runCommand(command, COMMAND_TIMEOUT_MS);
+
+        synchronized (items) {
+            item.pending = false;
+            item.output = result.output;
+            item.exitCode = result.exitCode;
+        }
+        postAdapterChanged();
+        store.saveChat(chat);
+
+        if (result.killed) {
+            postInfo(Helper.getResString(R.string.ai_agent_stopped));
+        }
+    }
+
+    private void applyEdit(BlockParser.Block block) {
+        String root = editRoot();
+        if (block.path == null || block.path.contains("..") || block.path.startsWith("/")) {
+            postAiMessage(Helper.getResString(R.string.ai_agent_edit_invalid_path), null);
+            return;
+        }
+        File destination = new File(root, block.path);
+        try {
+            File parent = destination.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            FileUtil.writeFile(destination.getAbsolutePath(), block.text);
+            postAiMessage(Helper.getResString(R.string.ai_agent_edit_applied_fmt, block.path), null);
+        } catch (Exception e) {
+            postError(Helper.getResString(R.string.ai_agent_edit_applied_fmt, block.path) + " — " + e.getMessage());
+        }
+    }
+
+    private String editRoot() {
+        String base = FileUtil.getExternalStorageDir() + "/.sketchware/mysc/" + getIntent().getStringExtra("sc_id");
+        return AiSettings.TARGET_GRADLE.equals(settings.editTarget) ? base + "/app" : base;
+    }
+
+    /** System prompt + full conversation, including terminal results, so the model "sees" the terminal. */
+    private List<JsonObject> buildApiMessages() {
+        List<JsonObject> messages = new ArrayList<>();
+        String root = editRoot();
+        String system = "You are Ai Agent embedded inside Sketchware Pro on Android. "
+                + "You control a real terminal (Ubuntu bash via PRoot, running as root) and you can edit project files.\n"
+                + "Reply ONLY with one or more of these blocks:\n"
+                + "<msg>short message to the user</msg>\n"
+                + "<term>one shell command</term>\n"
+                + "<edit path=\"relative/path\">full new file content</edit>\n"
+                + "Rules:\n"
+                + "- Edit target: " + (AiSettings.TARGET_GRADLE.equals(settings.editTarget) ? "GRADLE" : "SKETCHWARE")
+                + " project files. Relative paths resolve against: " + root + "\n"
+                + "- The same path is available inside the terminal at /sdcard" + root.replace(FileUtil.getExternalStorageDir(), "") + "\n"
+                + "- After each <term> block you will receive the command output; use it before deciding the next step.\n"
+                + "- Run commands non-interactively (yes |, flags like -y). Keep messages short. Reply in the user's language.\n"
+                + "- When nothing needs to run anymore, reply with a single <msg> block summarizing what was done.";
+        messages.add(AiApiClient.message("system", system));
+
+        synchronized (items) {
+            for (ChatItem item : items) {
+                if (item.type == ChatItem.TYPE_USER) {
+                    messages.add(AiApiClient.message("user", item.text));
+                } else if (item.type == ChatItem.TYPE_AI) {
+                    messages.add(AiApiClient.message("assistant", item.raw != null ? item.raw : item.text));
+                } else {
+                    messages.add(AiApiClient.message("assistant", "<term>" + item.command + "</term>"));
+                    if (item.output != null) {
+                        String output = item.output + (item.exitCode >= 0 ? "\n(exit " + item.exitCode + ")" : "");
+                        messages.add(AiApiClient.message("user", "[Terminal output]\n" + output));
+                    }
+                }
+            }
+        }
+        return messages;
+    }
+
+    private void stopAgent() {
+        stopRequested = true;
+        running = false;
+        terminal.stop();
+        SketchwareUtil.toast(Helper.getResString(R.string.ai_agent_stopped));
+        updateRunButton();
+    }
+
+    //endregion
+
+    //region History / settings
+
+    private void showHistory() {
+        ChatHistoryBottomSheet sheet = new ChatHistoryBottomSheet();
+        sheet.init(store, this);
+        sheet.show(getSupportFragmentManager(), "chatHistory");
+    }
+
+    private void launchSettings() {
+        android.content.Intent intent = new android.content.Intent(this, AiSettingsActivity.class);
+        intent.putExtra("sc_id", getIntent().getStringExtra("sc_id"));
+        startActivity(intent);
+    }
+
+    @Override
+    public void onChatSelected(ChatSession session) {
+        chat = session;
+        synchronized (items) {
+            items.clear();
+            items.addAll(session.items != null ? session.items : new ArrayList<>());
+            chat.items = items;
+        }
+        ((MaterialToolbar) findViewById(R.id.topAppBar)).setTitle(chat.name);
+        adapter.notifyDataSetChanged();
+        updateEmptyState();
+        settings = store.loadSettings(this);
+    }
+
+    @Override
+    public void onNewChatRequested() {
+        chat = ChatSession.createNew(defaultChatName());
+        synchronized (items) {
+            items.clear();
+        }
+        ((MaterialToolbar) findViewById(R.id.topAppBar)).setTitle(chat.name);
+        adapter.notifyDataSetChanged();
+        updateEmptyState();
+    }
+
+    @Override
+    public void onChatDeleted(ChatSession session) {
+        if (session.id.equals(chat.id)) {
+            onNewChatRequested();
+        }
+    }
+
+    //endregion
+
+    //region UI helpers
+
+    private void postAiMessage(String text, String raw) {
+        synchronized (items) {
+            items.add(ChatItem.ai(text, raw));
+            chat.items = items;
+        }
+        postAdapterChanged();
+    }
+
+    private void postInfo(String text) {
+        postAiMessage(text, null);
+    }
+
+    private void postError(String text) {
+        postAiMessage("⚠️ " + text, null);
+    }
+
+    private void postAdapterChanged() {
+        main.post(() -> {
+            adapter.notifyDataSetChanged();
+            updateEmptyState();
+        });
+    }
+
+    private void updateEmptyState() {
+        findViewById(R.id.noContentLayout).setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateRunButton() {
+        runStopButton.setText(Helper.getResString(running ? R.string.ai_agent_stop : R.string.ai_agent_run));
+        runStopButton.setIconResource(running ? R.drawable.ic_mtrl_stop : R.drawable.ic_ai_play);
+    }
+
+    private static String firstLine(String text, int max) {
+        if (text == null) return "Chat";
+        String line = text.split("\n", 2)[0].trim();
+        return line.length() > max ? line.substring(0, max) + "…" : line;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        stopRequested = true;
+        if (running) {
+            terminal.stop();
+        }
+        executor.shutdownNow();
+    }
+}
