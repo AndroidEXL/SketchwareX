@@ -36,7 +36,7 @@ object AppLock {
         if (unlocked || !isEnabled(activity)) return
         val pin = (prefs(activity).getString("lock_pin", "") ?: "").trim()
         val fm = runCatching {
-            activity.getSystemService(Context.FINGERPRINT_SERVICE)
+            activity.getSystemService("fingerprint")
                 as? android.hardware.fingerprint.FingerprintManager
         }.getOrNull()
         val bioOk = runCatching {
