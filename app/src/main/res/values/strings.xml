@@ -185,6 +185,7 @@ ex)\"*/*\", \"image/*\", \"audio/*\", \"text/*\""</string>
     <string name="ga_title">GitHub Actions Build</string>
     <string name="ga_need_login">Sign in to GitHub first</string>
     <string name="ga_workflow_scope_error">GitHub refused the workflow file upload (%1$s).\nFix: sign out of GitHub in this app and sign in again (new logins get the workflow permission). If that still fails, add the \"Workflows\" permission to the GitHub app used for sign-in.</string>
+    <string name="ga_converting">Generating the Android project…</string>
     <string name="ga_uploading">Uploading project to GitHub…</string>
     <string name="ga_workflow">Creating build workflow…</string>
     <string name="ga_waiting">Waiting for the build to start…</string>

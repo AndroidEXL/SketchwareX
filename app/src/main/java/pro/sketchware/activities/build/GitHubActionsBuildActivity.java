@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -19,16 +20,41 @@ import com.google.gson.JsonObject;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+import a.a.a.ProjectBuilder;
+import a.a.a.eC;
+import a.a.a.hC;
+import a.a.a.iC;
+import a.a.a.kC;
+import a.a.a.lC;
 import a.a.a.wq;
+import a.a.a.yB;
+import a.a.a.yq;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.activities.github.GitHubApiClient;
 import pro.sketchware.activities.github.GitHubSession;
+import pro.sketchware.utility.FilePathUtil;
+import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.SketchwareUtil;
 
 /**
@@ -37,8 +63,8 @@ import pro.sketchware.utility.SketchwareUtil;
  */
 public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
 
-    private static final long MAX_FILE_SIZE = 1_500_000L;
-    private static final int MAX_FILES = 300;
+    private static final long MAX_FILE_SIZE = 25_000_000L;
+    private static final int MAX_FILES = 1000;
     private static final long POLL_MILLIS = 6000L;
     private static final long TIMEOUT_MILLIS = 30 * 60 * 1000L;
 
@@ -115,13 +141,20 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
 
             post(() -> setStatus(getString(R.string.ga_uploading)));
 
-            // 1) ensure the build repository exists
+            // 1) generate a buildable Android/Gradle project from the design data
+            // (the raw project dir only contains Sketchware's own binary formats)
+            post(() -> setStatus(getString(R.string.ga_converting)));
+            File convertedRoot = convertProject();
+            post(() -> setStatus(getString(R.string.ga_uploading)));
+
+            // 2) ensure the build repository exists
             final String fullName = ensureBuildRepo(token, login, repoName);
 
-            // 2) upload the project files in one commit
-            List<GitHubApiClient.TreeEntry> entries = collectProjectFiles(fullName);
+            // 3) upload the project files in one commit
+            List<GitHubApiClient.TreeEntry> entries = collectProjectFiles(convertedRoot, fullName);
             if (entries.isEmpty()) {
-                post(() -> appendLog("WARNING: no project files found in " + projectDir));
+                post(() -> appendLog("WARNING: no generated project files found in "
+                        + convertedRoot));
             } else {
                 GitHubApiClient.commitTreeChanges(token, fullName, "main", entries,
                         "Upload project " + scId + " from device");
@@ -129,7 +162,7 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                         + " files in one commit"));
             }
 
-            // 3) ensure the build workflow exists (push triggers it)
+            // 4) ensure the build workflow exists (push triggers it)
             post(() -> setStatus(getString(R.string.ga_workflow)));
             String[] existing = null;
             try {
@@ -154,7 +187,7 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                 }
             }
 
-            // 4) watch the run live
+            // 5) watch the run live
             watchRun(token, fullName);
         } catch (Exception e) {
             post(() -> {
@@ -282,10 +315,10 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
 
     // ---------------------------------------------------------------- project upload
 
-    private List<GitHubApiClient.TreeEntry> collectProjectFiles(String fullName) {
+    private List<GitHubApiClient.TreeEntry> collectProjectFiles(File rootFolder,
+                                                                String fullName) {
         List<GitHubApiClient.TreeEntry> entries = new ArrayList<>();
-        File root = new File(projectDir);
-        walk(root, root, entries, fullName);
+        walk(rootFolder, rootFolder, entries, fullName);
         return entries;
     }
 
@@ -302,6 +335,8 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                 walk(rootFolder, child, entries, fullName);
             } else {
                 if (entries.size() >= MAX_FILES) return;
+                // The converted gradle project contains only build-relevant files,
+                // so everything under the conversion root gets uploaded.
                 if (child.length() > MAX_FILE_SIZE) {
                     post(() -> appendLog("skip (too big): "
                             + rootFolder.toPath().relativize(child.toPath())));
@@ -324,53 +359,284 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
         }
     }
 
+    // -------------------------------------------------------------- conversion
+
+    /**
+     * Runs the same source-export pipeline as the "Export source code" feature
+     * and returns the generated, buildable Android/Gradle project root
+     * (.sketchware/data/&lt;sc_id&gt;). Upstream of this, the raw project dir
+     * (.sketchware/mysc/&lt;sc_id&gt;) only holds Sketchware's private formats,
+     * which a remote CI could never compile.
+     */
+    private File convertProject() throws Exception {
+        HashMap<String, Object> scMetadata = lC.b(scId);
+        yq projectMetadata = new yq(getApplicationContext(), wq.d(scId), scMetadata);
+        /* mysc/<sc_id> is a pure build directory: wipe any stale generated content
+         * (the raw design data under data/<sc_id> is NOT touched). */
+        FileUtil.deleteFile(projectMetadata.projectMyscPath);
+
+        hC hCVar = new hC(scId);
+        kC kCVar = new kC(scId);
+        eC eCVar = new eC(scId);
+        iC iCVar = new iC(scId);
+        hCVar.i();
+        kCVar.s();
+        eCVar.g();
+        eCVar.e();
+        iCVar.i();
+
+        /* Extract project type template */
+        projectMetadata.a(getApplicationContext(), wq.e("600"));
+
+        /* Start generating project files */
+        ProjectBuilder builder = new ProjectBuilder(this, projectMetadata);
+        projectMetadata.a(iCVar, hCVar, eCVar, yq.ExportType.ANDROID_STUDIO);
+        builder.buildBuiltInLibraryInformation();
+        projectMetadata.b(hCVar, eCVar, iCVar, builder.getBuiltInLibraryManager());
+
+        if (yB.a(lC.b(scId), "custom_icon")) {
+            projectMetadata.aa(wq.e() + File.separator + scId + File.separator + "mipmaps");
+            if (yB.a(lC.b(scId), "isIconAdaptive", false)) {
+                projectMetadata.createLauncherIconXml("""
+                        <?xml version="1.0" encoding="utf-8" ?>
+                        <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" >
+                        <background android:drawable="@mipmap/ic_launcher_background"/>
+                        <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+                        <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
+                        </adaptive-icon>""");
+            } else {
+                projectMetadata.a(wq.e() + File.separator + scId + File.separator + "icon.png");
+            }
+        }
+        projectMetadata.a();
+        kCVar.b(projectMetadata.resDirectoryPath + File.separator + "drawable-xhdpi");
+        kCVar.c(projectMetadata.resDirectoryPath + File.separator + "raw");
+        kCVar.a(projectMetadata.assetsPath + File.separator + "fonts");
+        projectMetadata.f();
+
+        /* It makes no sense that those methods aren't static */
+        FilePathUtil util = new FilePathUtil();
+        File pathJava = new File(util.getPathJava(scId));
+        File pathResources = new File(util.getPathResource(scId));
+        File pathAssets = new File(util.getPathAssets(scId));
+        File pathNativeLibraries = new File(util.getPathNativelibs(scId));
+
+        if (pathJava.exists()) {
+            FileUtil.copyDirectory(pathJava, new File(
+                    projectMetadata.javaFilesPath + File.separator
+                            + projectMetadata.packageNameAsFolders));
+        }
+        if (pathResources.exists()) {
+            FileUtil.copyDirectory(pathResources, new File(projectMetadata.resDirectoryPath));
+        }
+        deduplicateValuesStyles(new File(projectMetadata.resDirectoryPath));
+        String pathProguard = util.getPathProguard(scId);
+        if (FileUtil.isExistFile(pathProguard)) {
+            FileUtil.copyFile(pathProguard, projectMetadata.proguardFilePath);
+        }
+        if (pathAssets.exists()) {
+            FileUtil.copyDirectory(pathAssets, new File(projectMetadata.assetsPath));
+        }
+        if (pathNativeLibraries.exists()) {
+            FileUtil.copyDirectory(pathNativeLibraries,
+                    new File(projectMetadata.generatedFilesPath, "jniLibs"));
+        }
+
+        File root = new File(projectMetadata.projectMyscPath);
+        if (!new File(root, "app/build.gradle").isFile()) {
+            throw new IOException("Gradle project generation produced no app/build.gradle");
+        }
+        return root;
+    }
+
+    /**
+     * Gradle merges every values/*.xml into one table and rejects a style declared
+     * in more than one file, so declarations of the same name are merged into one
+     * style while keeping the higher-precedence item values. Copied from
+     * ExportProjectActivity so an exported-style resource merge stays consistent.
+     */
+    private static void deduplicateValuesStyles(File resDirectory) {
+        File[] entries = resDirectory.listFiles();
+        if (entries == null) return;
+
+        try {
+            var documentBuilder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+            Set<File> changed = new HashSet<>();
+            Map<File, Document> documents = new HashMap<>();
+
+            /* Only files in the same qualifier directory conflict with each other: values-night/
+             * is a separate overlay and may legitimately redefine the same style. */
+            for (File valueDir : entries) {
+                if (!valueDir.isDirectory() || !valueDir.getName().startsWith("values")) continue;
+                File[] xmlFiles = valueDir.listFiles((dir, name) -> name.endsWith(".xml"));
+                if (xmlFiles == null) continue;
+
+                Map<String, List<StyleDeclaration>> byName = new HashMap<>();
+                for (File xmlFile : xmlFiles) {
+                    Document document = documentBuilder.parse(xmlFile);
+                    documents.put(xmlFile, document);
+                    NodeList styles = document.getElementsByTagName("style");
+                    for (int i = 0; i < styles.getLength(); i++) {
+                        Element style = (Element) styles.item(i);
+                        String name = style.getAttribute("name");
+                        if (!name.isEmpty()) {
+                            byName.computeIfAbsent(name, key -> new ArrayList<>())
+                                    .add(new StyleDeclaration(xmlFile, style));
+                        }
+                    }
+                }
+
+                for (List<StyleDeclaration> declarations : byName.values()) {
+                    if (declarations.size() < 2) continue;
+                    /* Merge in descending precedence so imported items always replace generated
+                     * ones, regardless of the order the files were read from disk. */
+                    declarations.sort((a, b) -> {
+                        int priority = Integer.compare(stylePriority(b.file), stylePriority(a.file));
+                        if (priority != 0) return priority;
+                        int items = Integer.compare(b.itemCount(), a.itemCount());
+                        if (items != 0) return items;
+                        return b.file.getName().compareTo(a.file.getName());
+                    });
+                    StyleDeclaration winner = declarations.get(0);
+                    for (int i = 1; i < declarations.size(); i++) {
+                        StyleDeclaration declaration = declarations.get(i);
+                        mergeStyleItems(winner.element, declaration.element);
+                        declaration.element.getParentNode().removeChild(declaration.element);
+                        changed.add(declaration.file);
+                    }
+                    changed.add(winner.file);
+                }
+            }
+
+            if (!changed.isEmpty()) {
+                Transformer transformer = TransformerFactory.newInstance().newTransformer();
+                transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+                for (File file : changed) {
+                    transformer.transform(new DOMSource(documents.get(file)),
+                            new StreamResult(file));
+                }
+            }
+        } catch (Exception e) {
+            Log.e("GitHubActionsBuild", "Could not deduplicate values styles", e);
+        }
+    }
+
+    /** Generated styles live in styles.xml; imported styles in other value files override them. */
+    private static int stylePriority(File file) {
+        return file.getName().equals("styles.xml") ? 0 : 1;
+    }
+
+    private static void mergeStyleItems(Element winner, Element other) {
+        /* An imported partial style may omit parent; keep the inherited parent from the
+         * generated declaration. An explicit parent, including parent="", stays untouched. */
+        if (!winner.hasAttribute("parent") && other.hasAttribute("parent")) {
+            winner.setAttribute("parent", other.getAttribute("parent"));
+        }
+        NodeList items = other.getElementsByTagName("item");
+        for (int i = 0; i < items.getLength(); i++) {
+            Element item = (Element) items.item(i);
+            String name = item.getAttribute("name");
+            if (name.isEmpty() || hasItem(winner, name)) continue;
+            winner.appendChild(winner.getOwnerDocument().importNode(item, true));
+        }
+    }
+
+    private static boolean hasItem(Element style, String name) {
+        NodeList children = style.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element child
+                    && child.getTagName().equals("item")
+                    && name.equals(child.getAttribute("name"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static class StyleDeclaration {
+        final File file;
+        final Element element;
+
+        StyleDeclaration(File file, Element element) {
+            this.file = file;
+            this.element = element;
+        }
+
+        int itemCount() {
+            return element.getElementsByTagName("item").getLength();
+        }
+    }
+
     // ---------------------------------------------------------------- workflow
 
     private String buildWorkflowYaml() {
-        return "name: Android Build\n"
-                + "on: [push, workflow_dispatch]\n"
-                + "jobs:\n"
-                + "  build:\n"
-                + "    runs-on: ubuntu-latest\n"
-                + "    steps:\n"
-                + "      - uses: actions/checkout@v4\n"
-                + "      - uses: actions/setup-java@v4\n"
-                + "        with:\n"
-                + "          distribution: temurin\n"
-                + "          java-version: '17'\n"
-                + "      - name: Accept Android SDK licenses\n"
-                + "        run: yes | \"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager\" --licenses || true\n"
-                + "      - uses: gradle/actions/setup-gradle@v3\n"
-                + "      - name: Scaffold gradle project if needed\n"
-                + "        run: |\n"
-                + "          if [ ! -f build.gradle ]; then\n"
-                + "            mkdir -p app/src/main\n"
-                + "            if [ -d resources ]; then cp -r resources/. app/src/main/res; else mkdir -p app/src/main/res; fi\n"
-                + "            [ -d assets ] && cp -r assets/. app/src/main/assets || true\n"
-                + "            [ -d fonts ] && (mkdir -p app/src/main/assets/fonts && cp -r fonts/. app/src/main/assets/fonts) || true\n"
-                + "            [ -f bin/AndroidManifest.xml ] && cp bin/AndroidManifest.xml app/src/main/AndroidManifest.xml || true\n"
-                + "            sed -i 's/ package=\"[^\"]*\"//' app/src/main/AndroidManifest.xml || true\n"
-                + "            printf 'rootProject.name = \"SketchwareBuild\"\\ninclude \\\":app\\\"\\n' > settings.gradle\n"
-                + "            printf 'plugins { id \"com.android.application\" version \"8.2.2\" apply false }\\n' > build.gradle\n"
-                + "            printf 'android.useAndroidX=true\\norg.gradle.jvmargs=-Xmx2048m\\n' > gradle.properties\n"
-                + "            printf 'plugins { id \"com.android.application\" }\\n' > app/build.gradle\n"
-                + "            printf 'android {\\n' >> app/build.gradle\n"
-                + "            printf '    namespace \"com.sketchware.build\"\\n' >> app/build.gradle\n"
-                + "            printf '    compileSdk 34\\n' >> app/build.gradle\n"
-                + "            printf '    defaultConfig {\\n' >> app/build.gradle\n"
-                + "            printf '        applicationId \"com.sketchware.build\"\\n' >> app/build.gradle\n"
-                + "            printf '        minSdk 26\\n' >> app/build.gradle\n"
-                + "            printf '        targetSdk 34\\n' >> app/build.gradle\n"
-                + "            printf '        versionCode 1\\n' >> app/build.gradle\n"
-                + "            printf '        versionName \"1.0\"\\n' >> app/build.gradle\n"
-                + "            printf '    }\\n' >> app/build.gradle\n"
-                + "            printf '}\\n' >> app/build.gradle\n"
-                + "          fi\n"
-                + "      - run: gradle assembleDebug --no-daemon\n"
-                + "      - uses: actions/upload-artifact@v4\n"
-                + "        with:\n"
-                + "          name: apk\n"
-                + "          path: '**/build/outputs/apk/**/*.apk'\n";
+        return String.join("\n",
+            "name: Android Build",
+            "on: [push, workflow_dispatch]",
+            "jobs:",
+            "  build:",
+            "    runs-on: ubuntu-latest",
+            "    steps:",
+            "      - uses: actions/checkout@v4",
+            "      - uses: actions/setup-java@v4",
+            "        with:",
+            "          distribution: temurin",
+            "          java-version: '17'",
+            "      - name: Accept Android SDK licenses",
+            "        run: yes | \"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager\" --licenses > /dev/null || true",
+            "      - name: Build with Gradle",
+            "        run: |",
+            "          if [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then",
+            "            mkdir -p app/src/main",
+            "            if [ -d resources ]; then cp -r resources/. app/src/main/res; else mkdir -p app/src/main/res; fi",
+            "            [ -d assets ] && cp -r assets/. app/src/main/assets || true",
+            "            [ -d fonts ] && (mkdir -p app/src/main/assets/fonts && cp -r fonts/. app/src/main/assets/fonts) || true",
+            "            PKG=\"com.sketchware.build\"",
+            "            if [ -f bin/AndroidManifest.xml ]; then",
+            "              PKG=$(sed -n 's/.*package=\"\\([^\"]*\\)\".*/\\1/p' bin/AndroidManifest.xml | head -1)",
+            "              [ -n \"$PKG\" ] || PKG=\"com.sketchware.build\"",
+            "              cp bin/AndroidManifest.xml app/src/main/AndroidManifest.xml",
+            "              sed -i 's/ package=\"[^\"]*\"//' app/src/main/AndroidManifest.xml || true",
+            "            fi",
+            "            HAS_JAVA=0",
+            "            if [ -d bin/java ]; then",
+            "              mkdir -p app/src/main/java && cp -r bin/java/. app/src/main/java/ && HAS_JAVA=1",
+            "            fi",
+            "            if [ ! -f app/src/main/AndroidManifest.xml ]; then",
+            "              if [ \"$HAS_JAVA\" = \"0\" ]; then",
+            "                mkdir -p \"app/src/main/java/$(printf '%s' \"$PKG\" | tr '.' '/')\"",
+            "                printf 'package %s;\\n\\nimport android.app.Activity;\\nimport android.os.Bundle;\\n\\npublic class MainActivity extends Activity {\\n    @Override\\n    protected void onCreate(Bundle savedInstanceState) {\\n        super.onCreate(savedInstanceState);\\n    }\\n}\\n' \"$PKG\" > \"app/src/main/java/$(printf '%s' \"$PKG\" | tr '.' '/')/MainActivity.java\"",
+            "                printf '<?xml version=\"1.0\" encoding=\"utf-8\"?>\\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\\n  <application android:label=\"Sketchware App\">\\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\\n      <intent-filter>\\n        <action android:name=\"android.intent.action.MAIN\"/>\\n        <category android:name=\"android.intent.category.LAUNCHER\"/>\\n      </intent-filter>\\n    </activity>\\n  </application>\\n</manifest>\\n' > app/src/main/AndroidManifest.xml",
+            "              else",
+            "                printf '<?xml version=\"1.0\" encoding=\"utf-8\"?>\\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\\n  <application android:label=\"Sketchware App\"/>\\n</manifest>\\n' > app/src/main/AndroidManifest.xml",
+            "              fi",
+            "            fi",
+            "            printf 'pluginManagement {\\n  repositories {\\n    google()\\n    mavenCentral()\\n    gradlePluginPortal()\\n  }\\n}\\ndependencyResolutionManagement {\\n  repositories {\\n    google()\\n    mavenCentral()\\n  }\\n}\\nrootProject.name = \"SketchwareBuild\"\\ninclude \":app\"\\n' > settings.gradle",
+            "            printf 'plugins { id \"com.android.application\" version \"9.5.3\" apply false }\\n' > build.gradle",
+            "            printf 'android.useAndroidX=true\\norg.gradle.jvmargs=-Xmx2048m\\n' > gradle.properties",
+            "            printf 'plugins { id \"com.android.application\" }\\n' > app/build.gradle",
+            "            printf 'android {\\n' >> app/build.gradle",
+            "            printf '    namespace \"%s\"\\n' \"$PKG\" >> app/build.gradle",
+            "            printf '    compileSdk 36\\n' >> app/build.gradle",
+            "            printf '    defaultConfig {\\n' >> app/build.gradle",
+            "            printf '        applicationId \"%s\"\\n' \"$PKG\" >> app/build.gradle",
+            "            printf '        minSdk 26\\n' >> app/build.gradle",
+            "            printf '        targetSdk 34\\n' >> app/build.gradle",
+            "            printf '        versionCode 1\\n' >> app/build.gradle",
+            "            printf '        versionName \"1.0\"\\n' >> app/build.gradle",
+            "            printf '    }\\n' >> app/build.gradle",
+            "            printf '}\\n' >> app/build.gradle",
+            "          fi",
+            "          GR=\"$PWD\"",
+            "          if [ ! -x \"$GR/gradle-9.9.3/bin/gradle\" ]; then",
+            "            curl -fL -o gradle.zip https://services.gradle.org/distributions/gradle-9.9.3-bin.zip && unzip -oq gradle.zip && rm -f gradle.zip",
+            "          fi",
+            "          \"$GR/gradle-9.9.3/bin/gradle\" -p \"$GR\" assembleDebug --no-daemon",
+            "      - uses: actions/upload-artifact@v4",
+            "        with:",
+            "          name: apk",
+            "          path: '**/build/outputs/apk/**/*.apk'",
+            "");
     }
 
     private void post(Runnable runnable) {
