@@ -105,8 +105,12 @@ class ChatAdapter extends BaseAdapter {
         }
 
         binding.tvCommand.setText(item.pending ? item.command + " ▏" : item.command);
+        // collapsed: 2 lines + hint; expanded: full command AND full output
+        binding.tvCommand.setMaxLines(item.expanded ? Integer.MAX_VALUE : 2);
+        boolean hasOutput = item.output != null && !item.output.isEmpty();
         binding.tvOutput.setText(item.output);
-        binding.tvOutput.setVisibility(item.expanded && item.output != null ? View.VISIBLE : View.GONE);
+        binding.tvOutput.setVisibility(item.expanded && hasOutput ? View.VISIBLE : View.GONE);
+        binding.tvOutputHint.setVisibility(!item.expanded && hasOutput ? View.VISIBLE : View.GONE);
         binding.imgChevron.setRotation(item.expanded ? 90f : 0f);
 
         if (item.pending) {

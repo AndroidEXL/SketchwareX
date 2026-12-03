@@ -1,10 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="56dp"
-    android:background="@drawable/bg_ai_bubble_ai"
+    android:layout_marginStart="12dp"
+    android:layout_marginTop="3dp"
+    android:layout_marginEnd="40dp"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/bg_ai_terminal"
     android:orientation="vertical">
 
     <!-- Tree parent node: the command -->
@@ -14,49 +18,76 @@
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:gravity="center_vertical"
-        android:minHeight="48dp"
+        android:minHeight="44dp"
         android:orientation="horizontal"
-        android:paddingHorizontal="12dp">
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp">
 
         <ImageView
             android:id="@+id/imgStatus"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
             android:src="@drawable/ic_mtrl_terminal"
-            app:tint="@color/ubuntu_orange"
-            android:importantForAccessibility="no" />
+            app:tint="@color/ubuntu_orange" />
+
+        <TextView
+            android:id="@+id/tvPrompt"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:fontFamily="monospace"
+            android:text="$ "
+            android:textColor="@color/ubuntu_orange"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvCommand"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:fontFamily="monospace"
-            android:maxLines="3"
-            android:textColor="@color/term_fg"
+            android:maxLines="2"
+            android:textColor="#E8E8E8"
             android:textSize="13sp"
             tools:text="apt install python3" />
 
         <ImageView
             android:id="@+id/imgChevron"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="6dp"
+            android:importantForAccessibility="no"
             android:src="@drawable/ic_mtrl_chevron_right_24"
-            app:tint="?attr/colorOnSurfaceVariant"
-            android:importantForAccessibility="no" />
+            app:tint="#8A8A90" />
     </LinearLayout>
+
+    <!-- Tap-to-expand hint, only while collapsed with output waiting -->
+    <TextView
+        android:id="@+id/tvOutputHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:paddingHorizontal="12dp"
+        android:paddingBottom="8dp"
+        android:text="@string/ai_chat_tap_output"
+        android:textColor="#8A8A90"
+        android:textSize="11sp"
+        android:visibility="gone"
+        tools:visibility="visible" />
 
     <!-- Tree child node: command output, revealed on tap -->
     <TextView
         android:id="@+id/tvOutput"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="#18181B"
         android:fontFamily="monospace"
         android:paddingHorizontal="12dp"
         android:paddingVertical="10dp"
-        android:textColor="@color/term_fg"
+        android:textColor="#C9C9CF"
         android:textIsSelectable="true"
         android:textSize="12sp"
         android:visibility="gone"

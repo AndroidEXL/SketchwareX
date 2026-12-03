@@ -842,6 +842,7 @@ ACTION_VIEW
     <string name="design_drawer_menu_title_color_picker">Color Picker</string>
     <string name="design_drawer_menu_description_color_picker">Pick a colour from anywhere on screen</string>
     <string name="cp_title">Color Picker</string>
+    <string name="ai_chat_tap_output">Tap to view full output</string>
     <string name="cp_need_overlay">Display over other apps</string>
     <string name="cp_need_overlay_desc">Needed to show the floating lens</string>
     <string name="cp_need_capture">Screen capture</string>

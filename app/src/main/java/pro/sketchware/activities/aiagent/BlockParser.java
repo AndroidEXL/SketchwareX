@@ -58,8 +58,10 @@ public final class BlockParser {
                     : matcher.group(4) != null ? matcher.group(4) : null;
             String body = matcher.group(5) == null ? "" : matcher.group(5);
             switch (tag) {
-                case "msg" -> blocks.add(new Block(TYPE_MSG, body.trim(), null));
-                case "term" -> blocks.add(new Block(TYPE_TERM, body.trim(), null));
+                case "msg" -> blocks.add(new Block(TYPE_MSG,
+                        unescapeXmlEntities(body.trim()), null));
+                case "term" -> blocks.add(new Block(TYPE_TERM,
+                        unescapeXmlEntities(body.trim()), null));
                 case "edit" -> blocks.add(new Block(TYPE_EDIT, body, path));
             }
             last = matcher.end();
@@ -71,5 +73,20 @@ public final class BlockParser {
             }
         }
         return blocks;
+    }
+
+    /** The chat format is XML-flavoured, so models often emit XML-escaped text
+     * (shell "&&" becomes "&amp;&amp;"). Decode it for display/execution —
+     * &amp; is replaced last so already-plain text stays untouched. */
+    static String unescapeXmlEntities(String value) {
+        if (value == null || !value.contains("&")) return value;
+        return value
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&#39;", "'")
+                .replace("&#34;", "\"")
+                .replace("&amp;", "&");
     }
 }

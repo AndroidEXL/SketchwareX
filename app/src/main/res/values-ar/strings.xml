@@ -305,6 +305,7 @@
     <string name="design_drawer_menu_title_color_picker">منتقي الألوان</string>
     <string name="design_drawer_menu_description_color_picker">التقط لونًا من أي مكان على الشاشة</string>
     <string name="cp_title">منتقي الألوان</string>
+    <string name="ai_chat_tap_output">اضغط لعرض المخرج بالكامل</string>
     <string name="cp_need_overlay">العرض فوق التطبيقات الأخرى</string>
     <string name="cp_need_overlay_desc">مطلوب لإظهار العدسة العائمة</string>
     <string name="cp_need_capture">تسجيل الشاشة</string>
