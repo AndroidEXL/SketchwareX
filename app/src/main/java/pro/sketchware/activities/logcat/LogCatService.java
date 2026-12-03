@@ -53,6 +53,10 @@ public class LogCatService extends Service {
 
     private static final Pattern LOG_LINE = Pattern.compile(
             "^(\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+)\\s+([VDIWEF])/([^\\s(]+)\\(\\s*(\\d+)\\): (.*)$");
+
+    /** Shared time parser - SimpleDateFormat construction per line was a major GC churn source. */
+    private static final java.text.SimpleDateFormat TIME_FORMAT =
+            new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
     private static final Pattern LOG_LINE_LEGACY = Pattern.compile(
             "^([VDIWEF])/([^\\s(]+)\\(\\s*(\\d+)\\): (.*)$");
 
@@ -238,9 +242,7 @@ public class LogCatService extends Service {
         LogEntry entry = new LogEntry();
         if (matcher.find()) {
             try {
-                java.text.SimpleDateFormat format =
-                        new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
-                entry.timestamp = format.parse(matcher.group(1)).getTime();
+                entry.timestamp = TIME_FORMAT.parse(matcher.group(1)).getTime();
             } catch (Exception e) {
                 entry.timestamp = System.currentTimeMillis();
             }

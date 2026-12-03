@@ -53,6 +53,11 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
     private static final int REQUEST_CODE_SHIZUKU = 4242;
 
     private final LogCatManager manager = LogCatManager.get();
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService shizukuExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean filterScheduled;
+    private final Runnable filterRunnable = this::applyFilters;
     private EntriesAdapter adapter;
     private final List<LogEntry> displayed = new ArrayList<>();
     private String searchQuery = "";
@@ -129,6 +134,8 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
     @Override
     public void onDestroy() {
         super.onDestroy();
+        mainHandler.removeCallbacksAndMessages(null);
+        shizukuExecutor.shutdownNow();
         manager.removeListener(this);
         Shizuku.removeRequestPermissionResultListener(permissionResultListener);
     }
@@ -136,23 +143,31 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
     // ---------------------------------------------------------------- Shizuku / status
 
     private void syncShizukuState() {
-        boolean granted = false;
-        try {
-            granted = Shizuku.pingBinder()
-                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-        } catch (Throwable ignored) {
-            granted = false;
-        }
-        manager.setShizukuGranted(granted);
-
-        // Always try to stream: with Shizuku we get every system log, without it
-        // the service falls back to reading this app's own logs (no permission).
-        if (!manager.isRunning()) {
+        // pingBinder/checkSelfPermission are synchronous binder transactions into
+        // the Shizuku server process - when that process is busy they block for
+        // seconds. Never run them on the main thread.
+        shizukuExecutor.execute(() -> {
+            boolean granted = false;
             try {
-                startForegroundService(new Intent(this, LogCatService.class));
-            } catch (Exception ignored) {
+                granted = Shizuku.pingBinder()
+                        && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+            } catch (Throwable ignored) {
+                granted = false;
             }
-        }
+            boolean finalGranted = granted;
+            manager.setShizukuGranted(granted);
+            runOnUiThread(() -> {
+                // Always try to stream: with Shizuku we get every system log,
+                // without it the service reads this app's own logs (no permission).
+                if (!manager.isRunning()) {
+                    try {
+                        startForegroundService(new Intent(this, LogCatService.class));
+                    } catch (Exception ignored) {
+                    }
+                }
+                updateStatusDot();
+            });
+        });
     }
 
     private void handlePermissionResult(boolean granted) {
@@ -172,30 +187,33 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
     }
 
     private void onStatusDotClicked() {
-        boolean granted;
-        try {
-            granted = Shizuku.pingBinder()
-                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-        } catch (Throwable t) {
-            granted = false;
-        }
-        if (!granted) {
+        shizukuExecutor.execute(() -> {
+            boolean granted;
             try {
-                Shizuku.requestPermission(REQUEST_CODE_SHIZUKU);
-                return;
+                granted = Shizuku.pingBinder()
+                        && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
             } catch (Throwable t) {
-                Toast.makeText(this, Helper.getResString(R.string.logcat_shizuku_missing),
-                        Toast.LENGTH_LONG).show();
-                return;
+                granted = false;
             }
-        }
-        // Granted: toggle the reader service
-        if (manager.isRunning()) {
-            stopService(new Intent(this, LogCatService.class));
-            manager.setRunning(false);
-        } else {
-            startForegroundService(new Intent(this, LogCatService.class));
-        }
+            runOnUiThread(() -> {
+                if (!granted) {
+                    try {
+                        Shizuku.requestPermission(REQUEST_CODE_SHIZUKU);
+                    } catch (Throwable t) {
+                        Toast.makeText(this, Helper.getResString(R.string.logcat_shizuku_missing),
+                                Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
+                // Granted: toggle the reader service
+                if (manager.isRunning()) {
+                    stopService(new Intent(this, LogCatService.class));
+                    manager.setRunning(false);
+                } else {
+                    startForegroundService(new Intent(this, LogCatService.class));
+                }
+            });
+        });
     }
 
     private void updateStatusDot() {
@@ -226,7 +244,14 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
 
     @Override
     public void onEntriesChanged() {
-        applyFilters();
+        // logcat can emit hundreds of lines per second; coalesce repaints to
+        // 4 per second so the main thread never drowns (was: full list copy +
+        // notifyDataSetChanged per line -> ANR 'Input dispatching timed out')
+        if (filterScheduled) {
+            return;
+        }
+        filterScheduled = true;
+        mainHandler.postDelayed(filterRunnable, 250);
     }
 
     @Override
