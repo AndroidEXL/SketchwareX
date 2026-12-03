@@ -22,7 +22,8 @@
         <View
             android:id="@+id/statusDot"
             android:layout_width="10dp"
-            android:layout_height="10dp" />
+            android:layout_height="10dp"
+            android:background="@drawable/bg_status_dot" />
 
         <TextView
             android:id="@+id/tvName"

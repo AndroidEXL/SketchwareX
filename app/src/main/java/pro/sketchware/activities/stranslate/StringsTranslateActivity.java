@@ -482,7 +482,10 @@ public class StringsTranslateActivity extends BaseAppCompatActivity {
             String key = getItem(position);
             binding.tvName.setText(key);
             binding.tvStatus.setText(statusText(key));
-            binding.statusDot.getBackground().setTint(statusColor(key));
+            android.graphics.drawable.Drawable dotBg = binding.statusDot.getBackground();
+            if (dotBg != null) {
+                dotBg.mutate().setTint(statusColor(key));
+            }
 
             boolean expanded = expandedKeys.contains(key);
             binding.valuesArea.setVisibility(expanded ? View.VISIBLE : View.GONE);
