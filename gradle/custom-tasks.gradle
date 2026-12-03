@@ -99,11 +99,23 @@ def cleanJarDexEntries(File jarFile) {
 tasks.configureEach { task ->
     if (task.name.startsWith("minify") || task.name.contains("R8")) {
         task.doFirst {
-            project.configurations.findByName("releaseRuntimeClasspath")?.files?.each { file ->
-                if (file.name.contains("bundletool") && file.name.endsWith(".jar") && file.exists()) {
-                    cleanJarDexEntries(file)
-                }
+            // Resolution moved to configuration time below: resolving inside doFirst
+            // bypasses variant-aware selection on AGP 9 and fails with
+            // "cannot choose between variants of project ':Bcore'".
+        }
+    }
+}
+
+// Strip embedded .dex entries from the bundletool jar BEFORE R8 runs, resolved at
+// configuration time so proper variant-aware (GVM) resolution is used.
+try {
+    def rtCfg = project.configurations.findByName("releaseRuntimeClasspath")
+    if (rtCfg != null) {
+        rtCfg.files.each { file ->
+            if (file.name.contains("bundletool") && file.name.endsWith(".jar") && file.exists()) {
+                cleanJarDexEntries(file)
             }
         }
     }
+} catch (Exception ignored) {
 }
