@@ -188,13 +188,14 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
 
     private void onStatusDotClicked() {
         shizukuExecutor.execute(() -> {
-            boolean granted;
+            boolean checkResult;
             try {
-                granted = Shizuku.pingBinder()
+                checkResult = Shizuku.pingBinder()
                         && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
             } catch (Throwable t) {
-                granted = false;
+                checkResult = false;
             }
+            final boolean granted = checkResult;
             runOnUiThread(() -> {
                 if (!granted) {
                     try {
