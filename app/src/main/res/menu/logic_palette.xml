@@ -21,4 +21,8 @@
         android:icon="@drawable/more_block_96dp"
         android:tint="?android:colorControlNormal"
         android:title="@string/common_word_moreblock" />
+    <item
+        android:id="@+id/import_code"
+        android:icon="@drawable/ic_mtrl_code"
+        android:title="@string/logic_button_import_code" />
 </menu>

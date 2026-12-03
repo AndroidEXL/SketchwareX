@@ -79,7 +79,6 @@ public class rs extends qA implements View.OnClickListener, MoreblockImporterDia
     private ArrayList<EventBean> drawerViewEvents;
     private TextView noEvents;
     private MaterialButton importMoreBlockFromCollection;
-    private MaterialButton importCodeFromJavaFile;
     private String sc_id;
     private TextInputEditText searchInput;
     private TextInputLayout searchEventsBox;
@@ -208,10 +207,8 @@ public class rs extends qA implements View.OnClickListener, MoreblockImporterDia
             }
             if (getPaletteIndex() == 4) {
                 importMoreBlockFromCollection.setVisibility(View.VISIBLE);
-                importCodeFromJavaFile.setVisibility(View.VISIBLE);
             } else {
                 importMoreBlockFromCollection.setVisibility(View.GONE);
-                importCodeFromJavaFile.setVisibility(View.GONE);
             }
             if (eventAdapter != null) {
                 eventAdapter.a(events.get(getPaletteIndex()));
@@ -265,13 +262,17 @@ public class rs extends qA implements View.OnClickListener, MoreblockImporterDia
         paletteView = parent.findViewById(R.id.palette);
         paletteView.setOnItemSelectedListener(
                 item -> {
+                    // the extra rail item below Moreblock: open the Java importer
+                    // directly and keep the current category selected
+                    if (item.getItemId() == R.id.import_code) {
+                        pickJavaFile();
+                        return false;
+                    }
                     initializeEvents(events.get(getPaletteIndex(item.getItemId())));
                     if (getPaletteIndex(item.getItemId()) == 4) {
                         importMoreBlockFromCollection.setVisibility(View.VISIBLE);
-                        importCodeFromJavaFile.setVisibility(View.VISIBLE);
                     } else {
                         importMoreBlockFromCollection.setVisibility(View.GONE);
-                        importCodeFromJavaFile.setVisibility(View.GONE);
                     }
                     eventAdapter.a(events.get(getPaletteIndex(item.getItemId())));
                     eventAdapter.notifyDataSetChanged();
@@ -298,9 +299,6 @@ public class rs extends qA implements View.OnClickListener, MoreblockImporterDia
         importMoreBlockFromCollection = parent.findViewById(R.id.tv_import);
         importMoreBlockFromCollection.setText(R.string.logic_button_import_more_block);
         importMoreBlockFromCollection.setOnClickListener(v -> showImportMoreBlockFromCollectionsDialog());
-        importCodeFromJavaFile = parent.findViewById(R.id.tv_import_code);
-        importCodeFromJavaFile.setText(R.string.logic_button_import_code);
-        importCodeFromJavaFile.setOnClickListener(v -> pickJavaFile());
         setupSearchAndSort(parent);
     }
 
