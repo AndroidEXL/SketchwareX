@@ -40,6 +40,7 @@ public final class LogCatManager {
     private final List<Listener> listeners = new ArrayList<>();
     private volatile boolean running;
     private volatile boolean shizukuGranted;
+    private volatile boolean localMode;
 
     public synchronized void addEntry(LogEntry entry) {
         entries.addFirst(entry);
@@ -92,9 +93,18 @@ public final class LogCatManager {
         shizukuGranted = value;
     }
 
-    /** Shizuku granted AND the logcat reader is streaming. */
+    /** True while the reader streams this app's own logs (Shizuku unavailable). */
+    public boolean isLocalMode() {
+        return localMode;
+    }
+
+    public void setLocalMode(boolean value) {
+        localMode = value;
+    }
+
+    /** The logcat reader is streaming (Shizuku mode or local fallback). */
     public boolean isActive() {
-        return shizukuGranted && running;
+        return running;
     }
 
     public void addListener(Listener listener) {

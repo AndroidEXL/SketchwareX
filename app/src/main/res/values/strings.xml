@@ -257,6 +257,11 @@ ex)\"*/*\", \"image/*\", \"audio/*\", \"text/*\""</string>
     <string name="logcat_channel_status">LogCat capture status</string>
     <string name="logcat_channel_errors">App error alerts</string>
     <string name="logcat_error_notification_title">Error in %1$s</string>
+    <string name="logcat_settings_title">LogCat settings</string>
+    <string name="logcat_apps_filter_section">App filter</string>
+    <string name="logcat_apps_selected_count">%1$d apps selected (empty = all)</string>
+    <string name="logcat_status_local">Reading this app\'s logs only — start Shizuku for all system logs</string>
+    <string name="logcat_service_local">Capturing this app\'s logs (start Shizuku for all system logs)</string>
     <string name="ai_agent_title">Ai Agent</string>
     <string name="ai_agent_run">Run Agent</string>
     <string name="ai_agent_stop">Stop</string>

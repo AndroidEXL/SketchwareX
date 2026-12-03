@@ -110,6 +110,20 @@ public class GitHubRepoActivity extends BaseAppCompatActivity {
         loadContents();
     }
 
+    /** System back walks up the repo tree; only back at the repo root exits. */
+    @Override
+    public void onBackPressed() {
+        if (!currentPath.isEmpty()) {
+            currentPath = currentPath.substring(0,
+                    Math.max(0, currentPath.lastIndexOf('/')));
+            searchQuery = "";
+            ((SearchView) findViewById(R.id.searchView)).setQuery("", false);
+            loadContents();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
     private void loadContents() {
         runOnUiThread(() -> {
             findViewById(R.id.loadingLayout).setVisibility(View.VISIBLE);

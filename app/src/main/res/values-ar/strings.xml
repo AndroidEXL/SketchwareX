@@ -144,6 +144,11 @@
     <string name="logcat_channel_status">حالة التقاط السجلات</string>
     <string name="logcat_channel_errors">تنبيهات أخطاء البرامج</string>
     <string name="logcat_error_notification_title">خطأ في %1$s</string>
+    <string name="logcat_settings_title">إعدادات LogCat</string>
+    <string name="logcat_apps_filter_section">تصفية البرامج</string>
+    <string name="logcat_apps_selected_count">تم تحديد %1$d برنامج (فارغ = الكل)</string>
+    <string name="logcat_status_local">يقرأ سجلات هذا التطبيق فقط — شغّل Shizuku لعرض كل سجلات النظام</string>
+    <string name="logcat_service_local">التقاط سجلات هذا التطبيق (شغّل Shizuku لعرض كل سجلات النظام)</string>
     <string name="design_drawer_menu_title_strings_translate">ترجمة النصوص</string>
     <string name="design_drawer_menu_description_strings_translate">ترجمة ملفات strings.xml</string>
     <string name="st_title">ترجمة النصوص</string>

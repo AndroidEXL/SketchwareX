@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat;
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.SimpleDateFormat;
@@ -77,8 +78,7 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
         statusDot = findViewById(R.id.statusDot);
         statusDot.setOnClickListener(v -> onStatusDotClicked());
 
-        findViewById(R.id.settingsButton).setOnClickListener(v -> showLevelsSheet());
-        findViewById(R.id.selectAppsButton).setOnClickListener(v -> showAppsSheet());
+        findViewById(R.id.settingsButton).setOnClickListener(v -> showSettingsSheet());
 
         searchView = findViewById(R.id.searchView);
         searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
@@ -145,7 +145,9 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
         }
         manager.setShizukuGranted(granted);
 
-        if (granted && !manager.isRunning()) {
+        // Always try to stream: with Shizuku we get every system log, without it
+        // the service falls back to reading this app's own logs (no permission).
+        if (!manager.isRunning()) {
             try {
                 startForegroundService(new Intent(this, LogCatService.class));
             } catch (Exception ignored) {
@@ -156,6 +158,8 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
     private void handlePermissionResult(boolean granted) {
         manager.setShizukuGranted(granted);
         if (granted) {
+            // (Re)start so the reader upgrades from local mode to full Shizuku mode.
+            stopService(new Intent(this, LogCatService.class));
             try {
                 startForegroundService(new Intent(this, LogCatService.class));
             } catch (Exception ignored) {
@@ -194,18 +198,24 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
         }
     }
 
-    @SuppressLint("SetTextI18n")
     private void updateStatusDot() {
-        boolean active = manager.isActive();
+        boolean running = manager.isRunning();
+        boolean local = running && manager.isLocalMode();
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
         dot.setSize(dp(14), dp(14));
-        dot.setColor(ContextCompat.getColor(this,
-                active ? android.R.color.holo_green_light : android.R.color.holo_red_light));
+        dot.setColor(ContextCompat.getColor(this, running
+                ? (local ? android.R.color.holo_orange_light : android.R.color.holo_green_light)
+                : android.R.color.holo_red_light));
         statusDot.setBackground(dot);
-        statusDot.setContentDescription(getString(active
-                ? R.string.logcat_status_active
-                : R.string.logcat_status_inactive));
+        int message = running
+                ? (local ? R.string.logcat_status_local : R.string.logcat_status_active)
+                : R.string.logcat_status_inactive;
+        statusDot.setContentDescription(getString(message));
+        TextView statusLabel = findViewById(R.id.statusText);
+        if (statusLabel != null) {
+            statusLabel.setText(message);
+        }
     }
 
     private int dp(int value) {
@@ -261,23 +271,25 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
 
     // ---------------------------------------------------------------- bottom sheets
 
-    /** Level filter: خطأ / تحذير / طبيعي. */
-    private void showLevelsSheet() {
+    /**
+     * Settings sheet: log levels with Material checkboxes (saved instantly) and
+     * the app filter row that opens the app picker.
+     */
+    private void showSettingsSheet() {
         BottomSheetDialog dialog = new BottomSheetDialog(this);
         View view = getLayoutInflater().inflate(R.layout.bottom_sheet_logcat_levels, null, false);
 
-        ImageView errorCheck = view.findViewById(R.id.checkError);
-        ImageView warningCheck = view.findViewById(R.id.checkWarning);
-        ImageView normalCheck = view.findViewById(R.id.checkNormal);
+        MaterialCheckBox errorCheck = view.findViewById(R.id.checkError);
+        MaterialCheckBox warningCheck = view.findViewById(R.id.checkWarning);
+        MaterialCheckBox normalCheck = view.findViewById(R.id.checkNormal);
 
-        setChecked(errorCheck, LogCatPrefs.isErrorEnabled(this));
-        setChecked(warningCheck, LogCatPrefs.isWarningEnabled(this));
-        setChecked(normalCheck, LogCatPrefs.isNormalEnabled(this));
+        errorCheck.setChecked(LogCatPrefs.isErrorEnabled(this));
+        warningCheck.setChecked(LogCatPrefs.isWarningEnabled(this));
+        normalCheck.setChecked(LogCatPrefs.isNormalEnabled(this));
 
         View.OnClickListener toggle = v -> {
-            ImageView check = (ImageView) v.getTag() instanceof ImageView
-                    ? (ImageView) v.getTag() : (ImageView) v;
-            setChecked(check, !isChecked(check));
+            MaterialCheckBox check = (MaterialCheckBox) v.getTag();
+            check.setChecked(!check.isChecked());
         };
         View errorRow = view.findViewById(R.id.rowError);
         View warningRow = view.findViewById(R.id.rowWarning);
@@ -289,26 +301,27 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
         warningRow.setOnClickListener(toggle);
         normalRow.setOnClickListener(toggle);
 
-        view.findViewById(R.id.saveButton).setOnClickListener(v -> {
-            LogCatPrefs.setLevels(this,
-                    isChecked(errorCheck), isChecked(warningCheck), isChecked(normalCheck));
-            applyFilters();
+        android.widget.CompoundButton.OnCheckedChangeListener persist =
+                (button, checked) -> {
+                    LogCatPrefs.setLevels(this, errorCheck.isChecked(),
+                            warningCheck.isChecked(), normalCheck.isChecked());
+                    applyFilters();
+                };
+        errorCheck.setOnCheckedChangeListener(persist);
+        warningCheck.setOnCheckedChangeListener(persist);
+        normalCheck.setOnCheckedChangeListener(persist);
+
+        int selectedCount = LogCatPrefs.loadSelectedPackages(this).size();
+        ((TextView) view.findViewById(R.id.appsFilterSummary)).setText(selectedCount == 0
+                ? getString(R.string.logcat_select_apps_hint)
+                : getString(R.string.logcat_apps_selected_count, selectedCount));
+        view.findViewById(R.id.rowAppsFilter).setOnClickListener(v -> {
             dialog.dismiss();
+            showAppsSheet();
         });
 
         dialog.setContentView(view);
         dialog.show();
-    }
-
-    private boolean isChecked(ImageView check) {
-        return check.getTag() != null && (boolean) check.getTag();
-    }
-
-    private void setChecked(ImageView check, boolean checked) {
-        check.setTag(checked);
-        check.setImageResource(checked
-                ? android.R.drawable.checkbox_on_background
-                : android.R.drawable.checkbox_off_background);
     }
 
     /** App picker: installed apps with checkboxes; Save limits the shown log. */
@@ -356,17 +369,9 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
                 ((android.widget.ImageView) row.findViewById(R.id.appIcon)).setImageDrawable(icons.get(pkg));
                 ((TextView) row.findViewById(R.id.appName)).setText(labels.get(pkg));
                 ((TextView) row.findViewById(R.id.appPackage)).setText(pkg);
-                ImageView check = row.findViewById(R.id.appCheck);
-                setChecked(check, checked.contains(pkg));
-                row.setOnClickListener(v -> {
-                    if (checked.contains(pkg)) {
-                        checked.remove(pkg);
-                        setChecked(check, false);
-                    } else {
-                        checked.add(pkg);
-                        setChecked(check, true);
-                    }
-                });
+                MaterialCheckBox check = row.findViewById(R.id.appCheck);
+                check.setChecked(checked.contains(pkg));
+                row.setOnClickListener(v -> check.toggle());
                 return row;
             }
         });

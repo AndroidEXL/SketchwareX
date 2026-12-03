@@ -65,6 +65,8 @@ public class LogCatService extends Service {
     private volatile boolean readerActive;
     private Thread readerThread;
     private ParcelFileDescriptor logcatPipe;
+    private Process localProcess;
+    private final Runnable fallbackCheck = this::startLocalReaderIfIdle;
     private final Map<String, Long> lastErrorNotify = new HashMap<>();
     private final Map<String, Boolean> systemAppCache = new HashMap<>();
     private volatile boolean notifyingEnabled = true;
@@ -100,8 +102,10 @@ public class LogCatService extends Service {
         LogCatManager.get().setRunning(true);
         try {
             Shizuku.bindUserService(userServiceArgs, connection);
+            // If Shizuku never connects, switch to reading our own logs.
+            main.postDelayed(fallbackCheck, 2500);
         } catch (Exception e) {
-            stopSelf();
+            startLocalReader();
         }
     }
 
@@ -116,6 +120,7 @@ public class LogCatService extends Service {
 
     @Override
     public void onDestroy() {
+        main.removeCallbacks(fallbackCheck);
         stopReading();
         if (userServiceArgs != null) {
             try {
@@ -146,17 +151,31 @@ public class LogCatService extends Service {
             }
             logcatPipe = null;
         }
+        if (localProcess != null) {
+            localProcess.destroy();
+            localProcess = null;
+        }
+        LogCatManager.get().setLocalMode(false);
     }
 
     private void startReading() {
-        if (readerActive || shellService == null) return;
+        if (readerActive) {
+            if (localProcess != null) {
+                // Shizuku arrived late: upgrade from local mode to full system logs.
+                stopReading();
+                LogCatManager.get().setRunning(true);
+            } else {
+                return;
+            }
+        }
+        if (shellService == null) return;
         executor.execute(() -> {
             try {
                 refreshPidMapInternal();
                 logcatPipe = shellService.exec(new String[]{"logcat", "-v", "time"});
                 readerActive = true;
                 main.post(psRefresh);
-                readLoop();
+                readLoop(new ParcelFileDescriptor.AutoCloseInputStream(logcatPipe));
             } catch (Exception e) {
                 readerActive = false;
                 updateStatusNotification(getString(R.string.logcat_service_failed, e.getMessage()));
@@ -164,21 +183,43 @@ public class LogCatService extends Service {
         });
     }
 
-    @SuppressLint("DefaultLocale")
-    private void readLoop() {
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(logcatPipe)))) {
+    /** Fallback when Shizuku is unavailable: read this app's own logs (no permission). */
+    private void startLocalReaderIfIdle() {
+        if (shellService == null && !readerActive) {
+            startLocalReader();
+        }
+    }
+
+    private void startLocalReader() {
+        if (readerActive) return;
+        try {
+            LogCatManager.get().setLocalMode(true);
+            updateStatusNotification(getString(R.string.logcat_service_local));
+            localProcess = Runtime.getRuntime().exec(
+                    new String[]{"logcat", "-v", "time", "--pid=" + android.os.Process.myPid()});
+            readerActive = true;
+            readLoop(localProcess.getInputStream());
+        } catch (Exception e) {
+            readerActive = false;
+            updateStatusNotification(getString(R.string.logcat_service_failed, e.getMessage()));
+        }
+    }
+
+    private void readLoop(java.io.InputStream input) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input))) {
             String line;
             while (readerActive && (line = reader.readLine()) != null) {
                 LogEntry entry = parseLine(line);
                 if (entry == null) continue;
 
-                entry.packageName = LogCatManager.get().packageForPid(entry.pid);
+                entry.packageName = LogCatManager.get().isLocalMode()
+                        ? getPackageName()
+                        : LogCatManager.get().packageForPid(entry.pid);
                 LogCatManager.get().addEntry(entry);
                 maybeNotifyError(entry);
             }
         } catch (IOException ignored) {
-            // pipe closed when service destroyed
+            // stream closed when service destroyed
         } finally {
             readerActive = false;
             main.removeCallbacks(psRefresh);
