@@ -1575,6 +1575,13 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     /**
+     * Opens the Dev Tools {@link ColorPickerActivity}.
+     */
+    void toColorPicker() {
+        launchActivity(com.besome.sketch.design.ColorPickerActivity.class, null);
+    }
+
+    /**
      * Opens {@link ManageXMLCommandActivity}.
      */
     void toXMLCommandManager() {
