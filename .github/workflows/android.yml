@@ -51,6 +51,8 @@ jobs:
           fi
 
       - name: Build Debug APK
+        env:
+          SKETCHUB_API_KEY: ${{ secrets.SKETCHUB_API_KEY }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Set short commit hash

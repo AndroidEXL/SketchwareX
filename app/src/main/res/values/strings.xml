@@ -1307,4 +1307,25 @@ ACTION_VIEW
     <string name="mouse_mode_off">Mouse mode OFF – touch scrolls the terminal screen</string>
     <string name="app_version_fmt">Version %1$s</string>
     <string name="diag_bridge_fmt">dapi bridge self-test: %1$s</string>
+    <string name="manager_folder_create_failed">Could not create folder</string>
+    <string name="manager_import_some_failed">Some items could not be imported or already exist</string>
+    <string name="sketchub_search_hint">Search Sketchub projects</string>
+    <string name="sketchub_search">Search</string>
+    <string name="sketchub_change_key">Set Sketchub API key</string>
+    <string name="sketchub_key_info">The key is stored in this app on this device. It can be extracted from a distributed APK if supplied at build time.</string>
+    <string name="sketchub_previous">Previous</string>
+    <string name="sketchub_next">Next</string>
+    <string name="sketchub_loading">Loading…</string>
+    <string name="sketchub_load_failed">Could not load projects. Check your key or connection.</string>
+    <string name="sketchub_page">Page %1$d of %2$d</string>
+    <string name="sketchub_download_title">Download and import</string>
+    <string name="sketchub_download_instructions">Sketchub requires verification to download. Open the project page and download it there, then return and select the downloaded Sketchware backup. Only compatible backup archives can be imported.</string>
+    <string name="sketchub_open_download">Open Sketchub</string>
+    <string name="sketchub_import_download">Select downloaded backup</string>
+    <string name="sketchub_key_required">Enter an API key to load projects.</string>
+    <string name="sketchub_preparing_download">Preparing your download…</string>
+    <string name="sketchub_captcha_failed">Verification was cancelled or failed. Please try again.</string>
+    <string name="sketchub_download_failed">Sketchub could not provide the download. Check your connection and try again, or use the website.</string>
+    <string name="sketchub_format_not_supported">Downloaded to Downloads, but this project format cannot be imported automatically. Only compatible Sketchware Pro backups are supported.</string>
+    <string name="sketchub_unsupported_type">This project is not a Sketchware backup and cannot be imported as a Sketchware project.</string>
 </resources>

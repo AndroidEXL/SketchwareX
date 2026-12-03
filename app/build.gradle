@@ -21,7 +21,7 @@ android {
 
         buildConfigField("String", "GIT_HASH", "\"${gitCommitHash}\"")
 
-        buildConfigField("String", "SKETCHUB_API_KEY", "\"${System.getenv("SKETCHUB_API_KEY")}\"")
+        buildConfigField("String", "SKETCHUB_API_KEY", "\"${System.getenv("SKETCHUB_API_KEY") ?: ""}\"")
     }
 
     buildTypes {
@@ -87,6 +87,7 @@ configurations.configureEach { configuration ->
 }
 
 dependencies {
+    implementation "com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.0.1"
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
     // hidden-API stubs: compile against, never packaged (provided by device framework at runtime)
     compileOnly fileTree(dir: "libs-stubs", include: ["*.jar"])

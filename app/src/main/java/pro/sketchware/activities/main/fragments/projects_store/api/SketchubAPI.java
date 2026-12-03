@@ -37,12 +37,24 @@ public class SketchubAPI {
         getProjects(null, pageNumber, consumer);
     }
 
+    public void searchProjects(String keywords, int pageNumber, Consumer<ProjectModel> consumer) {
+        Map<String, String> formData = new HashMap<>();
+        formData.put("api_key", apiKey);
+        formData.put("page_number", String.valueOf(pageNumber));
+        formData.put("search_keywords", keywords);
+        requestProjects(formData, consumer);
+    }
+
     private void getProjects(String scope, int pageNumber, Consumer<ProjectModel> consumer) {
         Map<String, String> formData = new HashMap<>();
         formData.put("api_key", apiKey);
         formData.put("page_number", String.valueOf(pageNumber));
         if (scope != null) formData.put("scope", scope);
 
+        requestProjects(formData, consumer);
+    }
+
+    private void requestProjects(Map<String, String> formData, Consumer<ProjectModel> consumer) {
         network.postForm(BASE_URL + GET_PROJECTS_ENDPOINT, null, formData, response -> {
             if (response != null && !response.isEmpty()) {
                 try {

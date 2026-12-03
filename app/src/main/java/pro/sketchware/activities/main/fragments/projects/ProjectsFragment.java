@@ -211,6 +211,7 @@ public class ProjectsFragment extends DA {
             requireActivity().removeMenuProvider(menuProvider);
         } else {
             requireActivity().addMenuProvider(menuProvider);
+            if (binding != null) refreshProjectsList();
         }
     }
 
