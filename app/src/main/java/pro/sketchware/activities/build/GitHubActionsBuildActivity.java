@@ -336,7 +336,7 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
             }
             post(() -> setStatus(getString(R.string.ga_downloading)));
             File zip = new File(getCacheDir(), "sketchware-apk.zip");
-            GitHubApiClient.downloadToFile(token, archiveUrl, zip);
+            GitHubApiClient.downloadRawFile(token, archiveUrl, zip);
 
             File downloadDir = new File("/sdcard/Download");
             if (!downloadDir.isDirectory() && !downloadDir.mkdirs()) {

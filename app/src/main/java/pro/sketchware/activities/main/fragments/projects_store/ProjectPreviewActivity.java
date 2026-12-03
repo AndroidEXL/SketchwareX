@@ -329,7 +329,7 @@ public class ProjectPreviewActivity extends BaseAppCompatActivity {
                 .setNegativeButton(R.string.common_word_cancel, null).show();
     }
 
-    @Override protected void onDestroy() {
+    @Override public void onDestroy() {
         if (captcha != null) { captcha.removeAllListeners(); captcha.destroy(); captcha = null; }
         dismissProgress();
         downloadExecutor.shutdown();
