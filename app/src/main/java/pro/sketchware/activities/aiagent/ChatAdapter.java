@@ -13,8 +13,9 @@ import java.util.List;
 import pro.sketchware.activities.aiagent.models.ChatItem;
 import pro.sketchware.databinding.ItemAiMsgAiBinding;
 import pro.sketchware.databinding.ItemAiMsgUserBinding;
+import androidx.core.content.ContextCompat;
+
 import pro.sketchware.databinding.ItemAiTerminalBinding;
-import pro.sketchware.utility.ThemeUtils;
 
 /** Chat ListView adapter: user bubbles, AI bubbles and expandable terminal (tree) items. */
 class ChatAdapter extends BaseAdapter {
@@ -89,7 +90,8 @@ class ChatAdapter extends BaseAdapter {
             binding = ItemAiMsgAiBinding.inflate(inflater, parent, false);
             binding.getRoot().setTag(binding);
         }
-        binding.tvMessage.setText(item.text);
+        binding.tvMessage.setText(item.pending
+                ? (item.text.isEmpty() ? "…" : item.text + " ▏") : item.text);
         return binding.getRoot();
     }
 
@@ -109,13 +111,16 @@ class ChatAdapter extends BaseAdapter {
 
         if (item.pending) {
             binding.imgStatus.setAlpha(1f);
-            binding.imgStatus.setColorFilter(ThemeUtils.getColor(context, pro.sketchware.R.color.ubuntu_orange));
+            binding.imgStatus.setColorFilter(ContextCompat.getColor(context,
+                    pro.sketchware.R.color.ubuntu_orange));
         } else if (item.exitCode == 0) {
             binding.imgStatus.setAlpha(1f);
-            binding.imgStatus.setColorFilter(ThemeUtils.getColor(context, android.R.color.holo_green_light));
+            binding.imgStatus.setColorFilter(ContextCompat.getColor(context,
+                    android.R.color.holo_green_light));
         } else {
             binding.imgStatus.setAlpha(1f);
-            binding.imgStatus.setColorFilter(ThemeUtils.getColor(context, android.R.color.holo_red_light));
+            binding.imgStatus.setColorFilter(ContextCompat.getColor(context,
+                    android.R.color.holo_red_light));
         }
 
         binding.commandHeader.setOnClickListener(v -> {

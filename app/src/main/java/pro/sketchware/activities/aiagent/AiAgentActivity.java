@@ -53,6 +53,8 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
     private volatile boolean running;
     private volatile boolean stopRequested;
     private android.widget.ImageButton sendButton;
+    /** The bubble currently being streamed live (removed once finalized). */
+    private ChatItem liveItem;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -160,7 +162,38 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
 
             for (int step = 0; step < MAX_AGENT_STEPS && !stopRequested; step++) {
                 List<JsonObject> messages = buildApiMessages();
-                String content = AiApiClient.chat(settings, messages);
+
+                // live bubble: grows as the model streams its reply
+                ChatItem live = ChatItem.ai("", null);
+                live.pending = true;
+                liveItem = live;
+                synchronized (items) {
+                    items.add(live);
+                    chat.items = items;
+                }
+                postAdapterChanged();
+
+                final long[] lastPaint = {0L};
+                String content = AiApiClient.chatStream(settings, messages, partial -> {
+                    if (stopRequested) {
+                        // abort the stream: disconnects immediately, error is suppressed
+                        throw new RuntimeException(new java.io.IOException("stopped"));
+                    }
+                    live.text = partial;
+                    // repaint at most ~8x/second so token bursts stay smooth
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - lastPaint[0] < 125 && !stopRequested) {
+                        return;
+                    }
+                    lastPaint[0] = now;
+                    postAdapterChanged();
+                });
+                liveItem = null;
+                synchronized (items) {
+                    items.remove(live);
+                    chat.items = items;
+                }
+                postAdapterChanged();
                 if (stopRequested) break;
 
                 List<BlockParser.Block> blocks = BlockParser.parse(content);
@@ -189,9 +222,18 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
                 postError(Helper.getResString(R.string.ai_agent_api_failed, AiApiClient.describe(e)));
             }
         } finally {
+            ChatItem leftover = liveItem;
+            liveItem = null;
+            if (leftover != null) {
+                synchronized (items) {
+                    items.remove(leftover);
+                    chat.items = items;
+                }
+            }
             running = false;
             main.post(() -> {
                 updateSendButton();
+                adapter.notifyDataSetChanged();
                 store.saveChat(chat);
                 SketchwareUtil.toast(Helper.getResString(R.string.ai_agent_saved));
             });
