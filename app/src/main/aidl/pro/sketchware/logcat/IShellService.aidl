@@ -15,5 +15,5 @@ interface IShellService {
      * Executes a command and returns a dup of its stdout file descriptor.
      * The caller reads from the returned descriptor; stderr is dropped.
      */
-    ParcelFileDescriptor exec(String[] cmd) = 1;
+    ParcelFileDescriptor exec(in String[] cmd) = 1;
 }
