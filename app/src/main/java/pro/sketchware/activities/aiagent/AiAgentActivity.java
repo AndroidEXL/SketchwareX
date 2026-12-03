@@ -8,6 +8,7 @@ import android.widget.EditText;
 import android.widget.ListView;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 
 import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -51,7 +52,7 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
 
     private volatile boolean running;
     private volatile boolean stopRequested;
-    private MaterialButton runStopButton;
+    private android.widget.ImageButton sendButton;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -83,17 +84,23 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
             return false;
         });
 
-        runStopButton = findViewById(R.id.runStopButton);
-        runStopButton.setOnClickListener(v -> {
+        sendButton = findViewById(R.id.sendButton);
+        sendButton.setOnClickListener(v -> {
             if (running) {
                 stopAgent();
             } else {
-                startAgent();
+                sendUserMessage();
             }
         });
-
-        findViewById(R.id.sendButton).setOnClickListener(v -> sendUserMessage());
         updateEmptyState();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Settings may have been edited in AiSettingsActivity since onCreate -
+        // reload so the agent uses the endpoint/key the user just saved.
+        settings = store.loadSettings(this);
     }
 
     private String defaultChatName() {
@@ -138,7 +145,7 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
 
         running = true;
         stopRequested = false;
-        updateRunButton();
+        updateSendButton();
         store.saveChat(chat);
 
         executor.execute(this::agentLoop);
@@ -184,7 +191,7 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
         } finally {
             running = false;
             main.post(() -> {
-                updateRunButton();
+                updateSendButton();
                 store.saveChat(chat);
                 SketchwareUtil.toast(Helper.getResString(R.string.ai_agent_saved));
             });
@@ -280,7 +287,7 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
         running = false;
         terminal.stop();
         SketchwareUtil.toast(Helper.getResString(R.string.ai_agent_stopped));
-        updateRunButton();
+        updateSendButton();
     }
 
     //endregion
@@ -362,9 +369,17 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
         findViewById(R.id.noContentLayout).setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    private void updateRunButton() {
-        runStopButton.setText(Helper.getResString(running ? R.string.ai_agent_stop : R.string.ai_agent_run));
-        runStopButton.setIconResource(running ? R.drawable.ic_mtrl_stop : R.drawable.ic_ai_play);
+    /** The single input-bar icon flips between send (idle) and stop (agent running). */
+    private void updateSendButton() {
+        sendButton.setImageResource(running ? R.drawable.ic_mtrl_stop : R.drawable.ic_ai_send);
+        sendButton.setContentDescription(getString(
+                running ? R.string.ai_agent_stop : R.string.ai_agent_send));
+        if (running) {
+            sendButton.setColorFilter(ContextCompat.getColor(this,
+                    android.R.color.holo_red_light));
+        } else {
+            sendButton.setColorFilter(null);
+        }
     }
 
     private static String firstLine(String text, int max) {

@@ -109,22 +109,4 @@
             android:src="@drawable/ic_ai_send"
             app:tint="?attr/colorPrimary" />
     </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="?attr/colorSurfaceContainerLow"
-        android:paddingHorizontal="12dp"
-        android:paddingBottom="12dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/runStopButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:insetLeft="24dp"
-            android:insetRight="24dp"
-            android:text="@string/ai_agent_run"
-            app:icon="@drawable/ic_ai_play"
-            app:iconGravity="textStart" />
-    </FrameLayout>
 </LinearLayout>
