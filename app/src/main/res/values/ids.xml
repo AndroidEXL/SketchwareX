@@ -28,5 +28,7 @@
     <item name="item_logcat_reader" type="id" />
     <item name="item_layout_inspector" type="id" />
     <item name="item_color_picker" type="id" />
+    <item name="item_perf_monitor" type="id" />
+    <item name="item_grid_overlay" type="id" />
     <item name="item_collection_manager" type="id" />
 </resources>

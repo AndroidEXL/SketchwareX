@@ -88,6 +88,10 @@ public class DesignDrawer extends LinearLayout {
             designActivity.toLayoutInspector();
         } else if (id == R.id.item_color_picker) {
             designActivity.toColorPicker();
+        } else if (id == R.id.item_perf_monitor) {
+            designActivity.toPerfMonitor();
+        } else if (id == R.id.item_grid_overlay) {
+            designActivity.toGridOverlay();
         } else if (id == R.id.item_collection_manager) {
             designActivity.toCollectionManager();
         } else {
@@ -165,6 +169,8 @@ public class DesignDrawer extends LinearLayout {
         addDrawerSubheaderItem(R.string.design_drawer_subheader_dev_tools, content);
         addDrawerItem(R.id.item_layout_inspector, R.drawable.ic_mtrl_palette, R.string.design_drawer_menu_title_layout_inspector, R.string.design_drawer_menu_description_layout_inspector, content);
         addDrawerItem(R.id.item_color_picker, R.drawable.ic_mtrl_pick_color, R.string.design_drawer_menu_title_color_picker, R.string.design_drawer_menu_description_color_picker, content);
+        addDrawerItem(R.id.item_perf_monitor, R.drawable.ic_mtrl_battery, R.string.design_drawer_menu_title_perf_monitor, R.string.design_drawer_menu_description_perf_monitor, content);
+        addDrawerItem(R.id.item_grid_overlay, R.drawable.ic_mtrl_grid, R.string.design_drawer_menu_title_grid_overlay, R.string.design_drawer_menu_description_grid_overlay, content);
 
         // if you want to show text "Global", uncomment next line
         // addDrawerSubheaderItem(R.string.design_drawer_menu_bottom_title, this);

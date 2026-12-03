@@ -373,9 +373,93 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                 SketchwareUtil.toast(getString(R.string.ga_apk_saved, target.getAbsolutePath()));
                 installApk(target);
             });
+            showApkAnalysis(target);
         } catch (Exception e) {
             post(() -> appendLog("=== APK download failed: " + e.getMessage() + " ==="));
         }
+    }
+
+    /** Bottom sheet listing the APK's biggest entries plus total sizes. */
+    private void showApkAnalysis(File apk) {
+        try (java.util.zip.ZipFile zipFile = new java.util.zip.ZipFile(apk)) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en =
+                    zipFile.entries();
+            List<long[]> sizes = new ArrayList<>(); // [compressed, index]
+            List<String> names = new ArrayList<>();
+            long totalCompressed = 0;
+            long totalUncompressed = 0;
+            int index = 0;
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = en.nextElement();
+                if (entry.isDirectory()) continue;
+                sizes.add(new long[]{entry.getCompressedSize(), index});
+                names.add(entry.getName());
+                totalCompressed += entry.getCompressedSize();
+                totalUncompressed += entry.getSize();
+                index++;
+            }
+            long finalUncompressed = totalUncompressed;
+            int count = sizes.size();
+            sizes.sort((a, b) -> Long.compare(b[0], a[0]));
+            StringBuilder sb = new StringBuilder();
+            sb.append(getString(R.string.ga_analyze_summary,
+                    String.valueOf(count), formatSize(totalCompressed),
+                    formatSize(finalUncompressed))).append("\n\n");
+            int top = Math.min(25, sizes.size());
+            for (int i = 0; i < top; i++) {
+                long compressed = sizes.get(i)[0];
+                String name = names.get((int) sizes.get(i)[1]);
+                sb.append(formatSize(compressed)).append("  ·  ")
+                        .append(name).append("\n");
+            }
+            String report = sb.toString();
+            post(() -> {
+                com.google.android.material.bottomsheet.BottomSheetDialog sheet =
+                        new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+                android.widget.LinearLayout content =
+                        new android.widget.LinearLayout(this);
+                content.setOrientation(android.widget.LinearLayout.VERTICAL);
+                int pad = dp(16);
+                content.setPadding(pad, pad, pad, pad);
+                content.setBackground(new com.google.android.material.shape.MaterialShapeDrawable(
+                        com.google.android.material.shape.ShapeAppearanceModel.builder()
+                                .setTopLeftCornerSize(dp(20))
+                                .setTopRightCornerSize(dp(20))
+                                .build()));
+                content.getBackground().setTint(
+                        pro.sketchware.utility.ThemeUtils.getColor(this, R.attr.colorSurface));
+                android.widget.TextView title = new android.widget.TextView(this);
+                title.setText(getString(R.string.ga_analyze_title));
+                title.setTextSize(16f);
+                title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                title.setTextColor(pro.sketchware.utility.ThemeUtils.getColor(this, R.attr.colorOnSurface));
+                content.addView(title);
+                android.widget.TextView body = new android.widget.TextView(this);
+                body.setText(report);
+                body.setTypeface(android.graphics.Typeface.MONOSPACE);
+                body.setTextSize(12f);
+                body.setTextColor(pro.sketchware.utility.ThemeUtils.getColor(this, R.attr.colorOnSurfaceVariant));
+                android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                scroll.addView(body);
+                content.addView(scroll, new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
+                sheet.setContentView(content);
+                sheet.show();
+            });
+        } catch (Exception e) {
+            post(() -> appendLog("APK analyze failed: " + e.getMessage()));
+        }
+    }
+
+    private String formatSize(long bytes) {
+        if (bytes >= 1024 * 1024) {
+            return String.format("%.1f MB", bytes / 1024f / 1024f);
+        }
+        return String.format("%.0f KB", bytes / 1024f);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     /** Opens the system package installer for the downloaded APK. */

@@ -1605,6 +1605,20 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     /**
+     * Opens the Dev Tools {@link PerfMonitorActivity}.
+     */
+    void toPerfMonitor() {
+        launchActivity(com.besome.sketch.design.PerfMonitorActivity.class, null);
+    }
+
+    /**
+     * Opens the Dev Tools {@link GridOverlayActivity}.
+     */
+    void toGridOverlay() {
+        launchActivity(com.besome.sketch.design.GridOverlayActivity.class, null);
+    }
+
+    /**
      * Opens {@link ManageXMLCommandActivity}.
      */
     void toXMLCommandManager() {
