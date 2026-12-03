@@ -217,3 +217,7 @@
 -keep class com.hoho.android.** { *; }
 -keep class com.github.mjdev.** { *; }
 -dontwarn com.example.ubuntuterminal.**
+
+# --- R8: missing javax.xml.bind (JAXB) referenced by com.android.repository (SDK-manager lib) ---
+# Classes were removed from the JDK; the referencing code paths are not exercised on device.
+-dontwarn javax.xml.bind.**
