@@ -1,7 +1,10 @@
 name: Build Sketchware Pro APK
 
 # Builds the Sketchware Pro IDE itself (all modules incl. Bcore native code)
-# and uploads debug + release APKs as artifacts.
+# and uploads the debug APK as an artifact.
+#
+# Manual only (workflow_dispatch): no build on push - a build runs when
+# explicitly requested.
 #
 # Optional secrets:
 #   GOOGLE_SERVICES_JSON - full google-services.json content for real Firebase.
@@ -9,7 +12,6 @@ name: Build Sketchware Pro APK
 #                          build passes (Firebase/Crashlytics stay inert).
 
 on:
-  push:
   workflow_dispatch:
 
 concurrency:
@@ -18,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build APKs
+    name: Build Debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -51,30 +53,18 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Build Release APK
-        run: ./gradlew assembleRelease --stacktrace
-
       - name: Set short commit hash
         id: sha
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Rename APKs
+      - name: Rename APK
         run: |
           mv app/build/outputs/apk/debug/app-debug.apk \
              app/build/outputs/apk/debug/SketchwarePro-debug-${{ steps.sha.outputs.short }}.apk
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/SketchwarePro-release-${{ steps.sha.outputs.short }}.apk
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v7
         with:
           name: SketchwarePro-debug-${{ steps.sha.outputs.short }}
           path: app/build/outputs/apk/debug/SketchwarePro-debug-*.apk
-          if-no-files-found: error
-
-      - name: Upload Release APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: SketchwarePro-release-${{ steps.sha.outputs.short }}
-          path: app/build/outputs/apk/release/SketchwarePro-release-*.apk
           if-no-files-found: error
