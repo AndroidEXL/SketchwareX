@@ -249,6 +249,44 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
     private List<JsonObject> buildApiMessages() {
         List<JsonObject> messages = new ArrayList<>();
         String root = editRoot();
+        boolean gradleTarget = AiSettings.TARGET_GRADLE.equals(settings.editTarget);
+        String structure;
+        if (gradleTarget) {
+            structure = ""
+                    + "GRADLE target structure (relative to " + root + "):\n"
+                    + "- Standard Android project: app/src/main/java/**, app/src/main/res/layout/**, app/src/main/AndroidManifest.xml.\n"
+                    + "- PAGES = existing activities. When the user asks to change/replace a screen or page, EDIT THE\n"
+                    + "  EXISTING activity java/kotlin file and its layout xml IN PLACE. NEVER create a new Activity,\n"
+                    + "  Fragment or layout file unless the user explicitly asks for a NEW page. NEVER add <activity>\n"
+                    + "  entries to the manifest for a modified page.\n"
+                    + "- Content must live inside the container the user names (e.g. inside the TabLayout/ViewPager\n"
+                    + "  area), not as a separate screen.\n";
+        } else {
+            structure = ""
+                    + "SKETCHWARE project structure (relative to " + root + "):\n"
+                    + "- project               JSON array listing ALL pages. Each entry: {\"fileName\":\"main\",\"fileType\":0,...}\n"
+                    + "                        (fileType: 0=activity, 1=customview, 2=drawer). javaName of a page = derived\n"
+                    + "                        from fileName (main -> MainActivity.java, second -> SecondActivity.java, ...).\n"
+                    + "- view/<fileName>.xml   The DESIGN of one page: JSON array of ViewBean objects (Gson, @Expose fields:\n"
+                    + "                        id,type,index,parent,parentType,layout,text,...).\n"
+                    + "- file/<javaName>       The LOGIC of one page: JSON object mapping each event key to an array of\n"
+                    + "                        BlockBean ({id,type,typeName,opCode,spec,parameters,nextBlock,subStack1,subStack2,...}).\n"
+                    + "- logic/<name>_moreBlock  MoreBlock definitions: JSON array of BlockBean.\n"
+                    + "HARD RULES for design/logic work:\n"
+                    + "1. To replace or modify the design of an EXISTING page: overwrite THAT page's existing file\n"
+                    + "   view/<fileName>.xml with the full new JSON array. NEVER create a new page and NEVER add an\n"
+                    + "   entry to \"project\" unless the user explicitly asks for a brand-new page.\n"
+                    + "2. To change the logic of an existing page: overwrite THAT page's existing file/<javaName> with\n"
+                    + "   the full updated JSON object. Never put the logic of page X into a new or different file.\n"
+                    + "3. The ViewBean array is FLAT; the tree is rebuilt from \"parent\" (id of the parent view, or\n"
+                    + "   \"root\" for top-level), \"parentType\" and \"index\" (0-based position among siblings). Children\n"
+                    + "   of a container (TabLayout, ViewPager, LinearLayout, ...) MUST have parent=<that container's\n"
+                    + "   id> so they render INSIDE it. Never flatten tab content at root level or into a new page.\n"
+                    + "4. Keep every view the user did not ask to change: preserve their id/parent/index wiring. Only\n"
+                    + "   replace what was requested.\n"
+                    + "5. BEFORE editing any page file, run `cat` on it with <term> to learn its exact JSON shape, then\n"
+                    + "   emit the FULL new file content in the same shape (valid JSON, same field names).\n";
+        }
         String system = "You are Ai Agent embedded inside Sketchware Pro on Android. "
                 + "You control a real terminal (Ubuntu bash via PRoot, running as root) and you can edit project files.\n"
                 + "Reply ONLY with one or more of these blocks:\n"
@@ -256,9 +294,10 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
                 + "<term>one shell command</term>\n"
                 + "<edit path=\"relative/path\">full new file content</edit>\n"
                 + "Rules:\n"
-                + "- Edit target: " + (AiSettings.TARGET_GRADLE.equals(settings.editTarget) ? "GRADLE" : "SKETCHWARE")
+                + "- Edit target: " + (gradleTarget ? "GRADLE" : "SKETCHWARE")
                 + " project files. Relative paths resolve against: " + root + "\n"
                 + "- The same path is available inside the terminal at /sdcard" + root.replace(FileUtil.getExternalStorageDir(), "") + "\n"
+                + structure
                 + "- After each <term> block you will receive the command output; use it before deciding the next step.\n"
                 + "- Run commands non-interactively (yes |, flags like -y). Keep messages short. Reply in the user's language.\n"
                 + "- When nothing needs to run anymore, reply with a single <msg> block summarizing what was done.";
