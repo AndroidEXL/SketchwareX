@@ -192,17 +192,24 @@ public class LogCatService extends Service {
 
     private void startLocalReader() {
         if (readerActive) return;
-        try {
-            LogCatManager.get().setLocalMode(true);
-            updateStatusNotification(getString(R.string.logcat_service_local));
-            localProcess = Runtime.getRuntime().exec(
-                    new String[]{"logcat", "-v", "time", "--pid=" + android.os.Process.myPid()});
-            readerActive = true;
-            readLoop(localProcess.getInputStream());
-        } catch (Exception e) {
-            readerActive = false;
-            updateStatusNotification(getString(R.string.logcat_service_failed, e.getMessage()));
-        }
+        // claim the reader slot SYNCHRONOUSLY so the Shizuku path cannot start
+        // a second reader while this one is still spawning
+        readerActive = true;
+        LogCatManager.get().setLocalMode(true);
+        updateStatusNotification(getString(R.string.logcat_service_local));
+        // fork/exec AND the blocking read loop must never run on the main
+        // thread - doing so froze the whole app and caused the
+        // "ANR ... executing service LogCatService"
+        executor.execute(() -> {
+            try {
+                localProcess = Runtime.getRuntime().exec(
+                        new String[]{"logcat", "-v", "time", "--pid=" + android.os.Process.myPid()});
+                readLoop(localProcess.getInputStream());
+            } catch (Exception e) {
+                readerActive = false;
+                updateStatusNotification(getString(R.string.logcat_service_failed, e.getMessage()));
+            }
+        });
     }
 
     private void readLoop(java.io.InputStream input) {
