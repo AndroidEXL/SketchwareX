@@ -515,7 +515,11 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (drawer.isDrawerOpen(GravityCompat.END)) {
+                if (codeModeActive) {
+                    // the in-page code editor: back converts the code back to
+                    // Sketchware blocks and returns to the page
+                    toggleCodeMode();
+                } else if (drawer.isDrawerOpen(GravityCompat.END)) {
                     drawer.closeDrawer(GravityCompat.END);
                 } else if (viewTabAdapter.isPropertyViewVisible()) {
                     hideViewPropertyView();
@@ -906,6 +910,19 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         }
     }
 
+    /** While the code overlay is open the editor lives inside the current page,
+     * so tabs and pager swipes must be locked - otherwise the user could switch
+     * pages while {@link #codeModeFileName} still refers to the opened one. */
+    private void lockCodeModeChrome(boolean locked) {
+        // consume every touch on the tab strip while the editor is open
+        binding.tabLayout.setOnTouchListener(locked ? (v, event) -> true : null);
+        if (locked) {
+            viewPager.disableTouchEvent();
+        } else {
+            viewPager.enableTouchEvent();
+        }
+    }
+
     /**
      * Converts the whole view page design into a sora XML editor. The XML is
      * generated the same way the Direct XML editor does it.
@@ -934,6 +951,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     EditorUtils.loadXmlConfig(codeModeEditor);
                     codeModeOverlay.setVisibility(View.VISIBLE);
                     codeModeActive = true;
+                    lockCodeModeChrome(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -988,6 +1006,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     h();
                     codeModeOverlay.setVisibility(View.GONE);
                     codeModeActive = false;
+                    lockCodeModeChrome(false);
                     SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
                     if (viewTabAdapter != null) {
                         viewTabAdapter.i();
@@ -1039,6 +1058,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                             EditorUtils.getMaterialStyledScheme(codeModeEditor));
                     codeModeOverlay.setVisibility(View.VISIBLE);
                     codeModeActive = true;
+                    lockCodeModeChrome(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -1099,7 +1119,11 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     h();
                     codeModeOverlay.setVisibility(View.GONE);
                     codeModeActive = false;
+                    lockCodeModeChrome(false);
                     SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
+                    if (eventTabAdapter != null) {
+                        eventTabAdapter.refreshEvents();
+                    }
                 });
             } catch (Exception e) {
                 // stay in code mode so the user can fix the code
