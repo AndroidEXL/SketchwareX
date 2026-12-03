@@ -295,4 +295,10 @@
     <string name="logic_import_code_no_methods">لم يتم العثور على دوال في الملف المحدد</string>
     <string name="logic_import_code_success">تم استيراد %1$d دالة كـ MoreBlock</string>
     <string name="logic_import_code_failed">فشل الاستيراد: %1$s</string>
+    <string name="design_drawer_subheader_dev_tools">أدوات المطوّر</string>
+    <string name="design_drawer_menu_title_layout_inspector">فاحص الواجهة</string>
+    <string name="design_drawer_menu_description_layout_inspector">استعرض شجرة عناصر الصفحة الحالية</string>
+    <string name="li_title">فاحص الواجهة</string>
+    <string name="li_empty_page">لا توجد عناصر في هذه الصفحة بعد</string>
+    <string name="li_children_count">%1$d عنصر فرعي</string>
 </resources>

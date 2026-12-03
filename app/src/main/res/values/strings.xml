@@ -832,6 +832,12 @@ ACTION_VIEW
     <string name="design_drawer_menu_customblocks">Custom Blocks</string>
     <string name="design_drawer_menu_customblocks_subtitle">Show used custom blocks</string>
     <string name="design_drawer_menu_title_logcat_reader">Logcat Reader Manager</string>
+    <string name="design_drawer_subheader_dev_tools">Dev Tools</string>
+    <string name="design_drawer_menu_title_layout_inspector">Layout Inspector</string>
+    <string name="design_drawer_menu_description_layout_inspector">Inspect the view tree of the current page</string>
+    <string name="li_title">Layout Inspector</string>
+    <string name="li_empty_page">This page has no views yet</string>
+    <string name="li_children_count">%1$d children</string>
     <string name="design_drawer_menu_subtitle_logcat_reader">Read logs from enabled projects</string>
     <string name="myprojects_list_menu_title_restore_projects">Restore Projects</string>
     <string name="code_shrinker_use_r8">Use R8</string>
