@@ -123,6 +123,11 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
         statusText.setText(R.string.gb_running);
 
         session = TerminalManager.INSTANCE.createSession(getApplicationContext(), this).getSession();
+        /* A TerminalView normally drives the session: only its updateSize() call
+         * creates the emulator AND spawns the shell process. This page has no
+         * terminal view, so initialize the emulator explicitly (80x24 grid) -
+         * without it the pty never starts and the log stays empty. */
+        session.updateSize(80, 24);
         handler.postDelayed(() -> {
             if (session != null && session.isRunning()) {
                 String command = "bash /sdcard/.sketchware/mysc/" + scId

@@ -43,8 +43,9 @@ import pro.sketchware.R;
 
 /**
  * Dev Tools › Color Picker floating lens. Captures the screen with
- * MediaProjection, shows a big circular magnifier above the finger and copies
- * the colour of the sampled pixel when the finger is lifted.
+ * MediaProjection, shows a big circular magnifier with a small grey ball
+ * hanging below it — the ball marks the pixel that gets sampled. Dragging
+ * moves the lens; a long-press on the colour chip copies the hex.
  */
 public class ColorPickerService extends Service {
 
@@ -55,6 +56,8 @@ public class ColorPickerService extends Service {
     private static final String CHANNEL_ID = "sketchware_devtools";
     private static final long SAMPLE_INTERVAL_MS = 32;
     private static final int SOURCE_REGION = 56; // magnified square, in screen px
+    private static final long COPY_LONG_PRESS_MS = 600;
+    private static final float LONG_PRESS_SLOP_DP = 14f;
 
     private static final AtomicBoolean running = new AtomicBoolean(false);
 
@@ -83,6 +86,15 @@ public class ColorPickerService extends Service {
     private int screenHeight;
     private float density = 1f;
     private long lastSampleAt;
+
+    /* drag + long-press bookkeeping */
+    private float downRawX;
+    private float downRawY;
+    private int downWindowX;
+    private int downWindowY;
+    private boolean longPressArmed;
+
+    private final Runnable copyRunnable = this::copyColor;
 
     @Nullable
     @Override
@@ -189,48 +201,82 @@ public class ColorPickerService extends Service {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         layoutParams.gravity = Gravity.TOP | Gravity.START;
-        layoutParams.x = screenWidth / 2;
-        layoutParams.y = screenHeight / 2;
+        layoutParams.x = screenWidth / 2 - loupeView.getViewSize() / 2;
+        layoutParams.y = screenHeight / 4;
         windowManager.addView(loupeView, layoutParams);
 
         loupeView.setOnTouchListener((view, event) -> {
             int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
-                placeLoupe(event.getRawX(), event.getRawY());
-                sampleAt(event.getRawX(), event.getRawY());
-            } else if (action == MotionEvent.ACTION_UP
-                    || action == MotionEvent.ACTION_CANCEL) {
-                pickColor(event.getRawX(), event.getRawY());
+            switch (action) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = event.getRawX();
+                    downRawY = event.getRawY();
+                    downWindowX = layoutParams.x;
+                    downWindowY = layoutParams.y;
+                    longPressArmed = loupeView.isChipHit(event.getX(), event.getY());
+                    if (longPressArmed) {
+                        mainHandler.postDelayed(copyRunnable, COPY_LONG_PRESS_MS);
+                    }
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (longPressArmed) {
+                        float travel = (float) Math.hypot(
+                                event.getRawX() - downRawX, event.getRawY() - downRawY);
+                        if (travel > LONG_PRESS_SLOP_DP * density
+                                || !loupeView.isChipHit(event.getX(), event.getY())) {
+                            longPressArmed = false;
+                            mainHandler.removeCallbacks(copyRunnable);
+                        } else {
+                            return true; // hold still on the chip: wait for the copy
+                        }
+                    }
+                    dragBy(event.getRawX() - downRawX, event.getRawY() - downRawY);
+                    sampleBall();
+                    return true;
+                default:
+                    longPressArmed = false;
+                    mainHandler.removeCallbacks(copyRunnable);
+                    return true;
             }
-            return true;
         });
     }
 
-    /** Centers the lens ~140dp above the finger so the sampled pixel itself
-     * stays visible between finger and lens (avoids capturing our own view). */
-    private void placeLoupe(float rawX, float rawY) {
-        int viewSize = loupeView.getViewSize();
-        int gap = dp(140);
-        int x = (int) (rawX - viewSize / 2f);
-        int y = (int) (rawY - gap - viewSize / 2f);
-        int margin = dp(4);
-        x = Math.max(margin - viewSize / 2 + viewSize / 2,
-                Math.min(x, screenWidth - margin));
-        x = Math.max(-viewSize / 2, Math.min(x, screenWidth - viewSize / 2));
-        y = Math.max(-viewSize / 2, Math.min(y, screenHeight - viewSize / 2));
-        layoutParams.x = x;
-        layoutParams.y = y;
+    /** Moves the window by a drag delta, keeping the whole lens on screen. */
+    private void dragBy(float dx, float dy) {
+        int margin = dp(24);
+        layoutParams.x = clamp(downWindowX + Math.round(dx),
+                margin - loupeView.getViewSize() / 2,
+                screenWidth - margin - loupeView.getViewSize() / 2);
+        layoutParams.y = clamp(downWindowY + Math.round(dy),
+                margin - dp(40),
+                screenHeight - margin - dp(40) - loupeView.getBallBottomOffset());
         try {
             windowManager.updateViewLayout(loupeView, layoutParams);
         } catch (Exception ignored) {
         }
     }
 
-    private void sampleAt(float rawX, float rawY) {
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    /** Screen coordinates of the small grey ball - the pixel that gets picked. */
+    private int ballScreenX() {
+        return layoutParams.x + loupeView.getBallCenterX();
+    }
+
+    private int ballScreenY() {
+        return layoutParams.y + loupeView.getBallCenterY();
+    }
+
+    private void sampleBall() {
+        sampleAt(ballScreenX(), ballScreenY());
+    }
+
+    private void sampleAt(int cx, int cy) {
         long now = System.currentTimeMillis();
         if (now - lastSampleAt < SAMPLE_INTERVAL_MS) {
             return;
@@ -245,8 +291,8 @@ public class ColorPickerService extends Service {
             return;
         }
         try {
-            int cx = Math.max(0, Math.min(screenWidth - 1, (int) rawX));
-            int cy = Math.max(0, Math.min(screenHeight - 1, (int) rawY));
+            cx = Math.max(0, Math.min(screenWidth - 1, cx));
+            cy = Math.max(0, Math.min(screenHeight - 1, cy));
             Image.Plane plane = frame.getPlanes()[0];
             ByteBuffer buffer = plane.getBuffer().duplicate();
             buffer.rewind();
@@ -277,7 +323,7 @@ public class ColorPickerService extends Service {
                     | ((buffer.get(centerPos) & 0xFF) << 16)
                     | ((buffer.get(centerPos + 1) & 0xFF) << 8)
                     | (buffer.get(centerPos + 2) & 0xFF);
-            loupeView.updateSample(region, left, top, color);
+            loupeView.updateSample(region, color);
             mainHandler.post(loupeView::invalidate);
         } catch (Exception ignored) {
         } finally {
@@ -285,7 +331,8 @@ public class ColorPickerService extends Service {
         }
     }
 
-    private void pickColor(float rawX, float rawY) {
+    private void copyColor() {
+        longPressArmed = false;
         String hex = loupeView.getHex();
         if (hex == null) {
             return;
@@ -299,11 +346,11 @@ public class ColorPickerService extends Service {
         }
         Toast.makeText(getApplicationContext(),
                 getString(R.string.cp_copied, "#" + hex), Toast.LENGTH_SHORT).show();
-        sampleAt(rawX, rawY);
     }
 
     private void stopPicker() {
         running.set(false);
+        mainHandler.removeCallbacksAndMessages(null);
         if (loupeView != null && loupeView.isAttachedToWindow()) {
             try {
                 windowManager.removeView(loupeView);
@@ -356,22 +403,33 @@ public class ColorPickerService extends Service {
         return Math.round(value * density);
     }
 
-    /** The circular magnifier: magnified screen region, white ring, crosshair
-     * and the hex chip of the currently sampled colour. */
+    /**
+     * The floating lens: a big circular magnifier with a small grey ball hanging
+     * below its bottom edge. The ball marks the sampled pixel; the magnifier
+     * shows the zoomed area around it and holds the colour chip for copying.
+     */
     private static class LoupeView extends View {
-        private static final int VIEW_SIZE_DP = 230;
+        private static final int VIEW_SIZE_DP = 220;
         private static final int RING_DP = 10;
+        private static final int BALL_RADIUS_DP = 11;
+        private static final int CHIP_WIDTH_DP = 150;
+        private static final int CHIP_HEIGHT_DP = 42;
 
         private final Paint regionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint shadowRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint crossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint crossShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ballFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ballRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ballShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint chipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint chipStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int viewSize;
+        private final int ballRadiusPx;
+        private final int totalHeight;
+        private final RectF chipBounds = new RectF();
 
         private Bitmap region;
         private int color = 0xFF212121;
@@ -381,6 +439,9 @@ public class ColorPickerService extends Service {
             super(context);
             float density = context.getResources().getDisplayMetrics().density;
             viewSize = Math.round(VIEW_SIZE_DP * density);
+            ballRadiusPx = Math.round(BALL_RADIUS_DP * density);
+            totalHeight = Math.round(viewSize / 2f + viewSize / 2f + 2 * ballRadiusPx
+                    + 4 * density);
             regionPaint.setFilterBitmap(false);
             ringPaint.setStyle(Paint.Style.STROKE);
             ringPaint.setStrokeWidth(RING_DP * density);
@@ -392,9 +453,13 @@ public class ColorPickerService extends Service {
             crossPaint.setColor(0xFFFFFFFF);
             crossShadowPaint.setStrokeWidth(4 * density);
             crossShadowPaint.setColor(0x66000000);
-            dotPaint.setStyle(Paint.Style.STROKE);
-            dotPaint.setStrokeWidth(2 * density);
-            dotPaint.setColor(0xFFFFFFFF);
+            ballFillPaint.setColor(0xFF9E9E9E);
+            ballRingPaint.setStyle(Paint.Style.STROKE);
+            ballRingPaint.setStrokeWidth(3 * density);
+            ballRingPaint.setColor(0xFFFFFFFF);
+            ballShadowPaint.setStyle(Paint.Style.STROKE);
+            ballShadowPaint.setStrokeWidth(6 * density);
+            ballShadowPaint.setColor(0x40000000);
             chipStrokePaint.setStyle(Paint.Style.STROKE);
             chipStrokePaint.setStrokeWidth(3 * density);
             chipStrokePaint.setColor(0xFFFFFFFF);
@@ -407,7 +472,22 @@ public class ColorPickerService extends Service {
             return viewSize;
         }
 
-        void updateSample(Bitmap sampled, int left, int top, int pickedColor) {
+        /** Window-local x of the sampling ball. */
+        int getBallCenterX() {
+            return viewSize / 2;
+        }
+
+        /** Window-local y of the sampling ball. */
+        int getBallCenterY() {
+            return viewSize / 2 + viewSize / 2 + ballRadiusPx;
+        }
+
+        /** Extra space below the circle that the ball occupies. */
+        int getBallBottomOffset() {
+            return getBallCenterY() + ballRadiusPx;
+        }
+
+        void updateSample(Bitmap sampled, int pickedColor) {
             if (region != null && region != sampled) {
                 region.recycle();
             }
@@ -420,16 +500,20 @@ public class ColorPickerService extends Service {
             return hasColor ? String.format("%06X", color & 0xFFFFFF) : null;
         }
 
+        boolean isChipHit(float x, float y) {
+            return chipBounds.contains(x, y);
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(viewSize, viewSize);
+            setMeasuredDimension(viewSize, totalHeight);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
+            float density = getResources().getDisplayMetrics().density;
             float cx = viewSize / 2f;
             float cy = viewSize / 2f;
-            float density = getResources().getDisplayMetrics().density;
             float outerRadius = viewSize / 2f - 6 * density;
             float contentRadius = outerRadius - RING_DP * density / 2f;
 
@@ -443,7 +527,7 @@ public class ColorPickerService extends Service {
                 canvas.clipPath(circle);
                 if (region != null) {
                     /* The region bitmap holds exactly SOURCE_REGION px around the
-                     * sampled point; stretch it over the whole circle (nearest
+                     * sampled ball; stretch it over the whole circle (nearest
                      * neighbour for the pixelated loupe look). */
                     canvas.drawBitmap(region, null,
                             new RectF(cx - contentRadius, cy - contentRadius,
@@ -462,24 +546,31 @@ public class ColorPickerService extends Service {
             canvas.drawLine(cx, cy - arm, cx, cy + arm, crossShadowPaint);
             canvas.drawLine(cx - arm, cy, cx + arm, cy, crossPaint);
             canvas.drawLine(cx, cy - arm, cx, cy + arm, crossPaint);
-            canvas.drawCircle(cx, cy, 6 * density, dotPaint);
+
+            /* the sampling ball, hanging below the circle */
+            float ballY = getBallCenterY();
+            canvas.drawCircle(cx, ballY, ballRadiusPx + 3 * density, ballShadowPaint);
+            canvas.drawCircle(cx, ballY, ballRadiusPx, ballFillPaint);
+            canvas.drawCircle(cx, ballY, ballRadiusPx, ballRingPaint);
 
             if (hasColor) {
                 String hex = getHex();
-                float chipWidth = 150 * density;
-                float chipHeight = 42 * density;
-                float chipTop = cy + contentRadius - chipHeight - 12 * density;
-                RectF chip = new RectF(cx - chipWidth / 2, chipTop,
+                float chipWidth = CHIP_WIDTH_DP * density;
+                float chipHeight = CHIP_HEIGHT_DP * density;
+                float chipTop = cy + contentRadius - chipHeight - 14 * density;
+                chipBounds.set(cx - chipWidth / 2, chipTop,
                         cx + chipWidth / 2, chipTop + chipHeight);
                 chipPaint.setColor(color);
-                canvas.drawRoundRect(chip, 12 * density, 12 * density, chipPaint);
-                canvas.drawRoundRect(chip, 12 * density, 12 * density, chipStrokePaint);
+                canvas.drawRoundRect(chipBounds, 12 * density, 12 * density, chipPaint);
+                canvas.drawRoundRect(chipBounds, 12 * density, 12 * density, chipStrokePaint);
                 int luminance = (int) (0.299 * ((color >> 16) & 0xFF)
                         + 0.587 * ((color >> 8) & 0xFF) + 0.114 * (color & 0xFF));
                 textPaint.setColor(luminance > 140 ? 0xFF000000 : 0xFFFFFFFF);
-                float textY = chip.centerY() - (textPaint.descent()
+                float textY = chipBounds.centerY() - (textPaint.descent()
                         + textPaint.ascent()) / 2f;
                 canvas.drawText("#" + hex, cx, textY, textPaint);
+            } else {
+                chipBounds.setEmpty();
             }
         }
     }

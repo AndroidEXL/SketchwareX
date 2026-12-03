@@ -843,6 +843,9 @@ ACTION_VIEW
     <string name="design_drawer_menu_description_color_picker">Pick a colour from anywhere on screen</string>
     <string name="cp_title">Color Picker</string>
     <string name="ai_chat_tap_output">Tap to view full output</string>
+    <string name="logic_import_code_sheet_title">Import Java code</string>
+    <string name="logic_import_code_replace">Replace current code</string>
+    <string name="logic_import_code_append">Add to current code</string>
     <string name="cp_need_overlay">Display over other apps</string>
     <string name="cp_need_overlay_desc">Needed to show the floating lens</string>
     <string name="cp_need_capture">Screen capture</string>
@@ -853,11 +856,11 @@ ACTION_VIEW
     <string name="cp_state_idle">on demand</string>
     <string name="cp_start">Start floating lens</string>
     <string name="cp_stop">Stop lens</string>
-    <string name="cp_hint">Drag the big circle to magnify the pixels under it — lift your finger to copy the colour hex to the clipboard.</string>
+    <string name="cp_hint">Drag the lens — the small grey ball under the circle samples the colour under it. Long-press the colour label inside the circle to copy its hex.</string>
     <string name="cp_copied">%1$s copied</string>
     <string name="cp_notification_channel">Dev Tools</string>
     <string name="cp_notification_title">Color Picker lens is running</string>
-    <string name="cp_notification_text">Drag to magnify · lift finger to copy</string>
+    <string name="cp_notification_text">Grey ball samples · long-press the label to copy</string>
     <string name="cp_stop_action">Stop</string>
     <string name="li_live_inspect">Live inspect</string>
     <string name="li_live_waiting">Asking the running app…</string>

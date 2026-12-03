@@ -62,6 +62,7 @@ import mod.hey.studios.moreblock.importer.MoreblockImporterDialog;
 import mod.hey.studios.util.Helper;
 import mod.jbk.editor.manage.MoreblockImporter;
 import pro.sketchware.R;
+import pro.sketchware.utility.EditorUtils;
 import pro.sketchware.utility.ImportCodeHelper;
 import pro.sketchware.utility.SketchwareUtil;
 
@@ -317,9 +318,52 @@ public class rs extends qA implements View.OnClickListener, MoreblockImporterDia
                 return;
             }
             String source = readTextFromUri(uri);
-            int imported = ImportCodeHelper.importIntoProject(sc_id, currentActivity, source);
+            showImportSheet(fileName, source);
+        } catch (Exception e) {
+            SketchwareUtil.toastError(Helper.getResString(R.string.logic_import_code_failed, e.getMessage()));
+        }
+    }
+
+    /** Bottom sheet with the picked Java source: the user can edit it, then
+     * either wipe the activity's current code and replace it with this, or add
+     * it to the existing code. */
+    private void showImportSheet(String fileName, String source) {
+        Activity activity = requireActivity();
+        com.google.android.material.bottomsheet.BottomSheetDialog sheet =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(activity);
+        LinearLayout content = (LinearLayout) LayoutInflater.from(activity)
+                .inflate(R.layout.sheet_import_code, null);
+        sheet.setContentView(content);
+
+        TextView title = content.findViewById(R.id.sheetTitle);
+        title.setText(Helper.getResString(R.string.logic_import_code_sheet_title) + " · " + fileName);
+
+        io.github.rosemoe.sora.widget.CodeEditor editor =
+                content.findViewById(R.id.codeEditor);
+        editor.setText(source);
+        editor.setColorScheme(EditorUtils.getMaterialStyledScheme(editor));
+
+        MaterialButton replaceButton = content.findViewById(R.id.btnReplace);
+        MaterialButton appendButton = content.findViewById(R.id.btnAppend);
+        replaceButton.setOnClickListener(v -> {
+            applyImport(sheet, editor.getText().toString(), true);
+        });
+        appendButton.setOnClickListener(v -> {
+            applyImport(sheet, editor.getText().toString(), false);
+        });
+
+        sheet.show();
+    }
+
+    private void applyImport(com.google.android.material.bottomsheet.BottomSheetDialog sheet,
+                             String source, boolean replace) {
+        sheet.dismiss();
+        try {
+            int imported = ImportCodeHelper.importIntoProject(
+                    sc_id, currentActivity, source, replace);
             if (imported > 0) {
-                SketchwareUtil.toast(Helper.getResString(R.string.logic_import_code_success, imported));
+                SketchwareUtil.toast(Helper.getResString(
+                        R.string.logic_import_code_success, imported));
                 refreshEvents();
             } else {
                 SketchwareUtil.toastError(Helper.getResString(R.string.logic_import_code_no_methods));

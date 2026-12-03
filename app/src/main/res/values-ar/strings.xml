@@ -306,6 +306,9 @@
     <string name="design_drawer_menu_description_color_picker">التقط لونًا من أي مكان على الشاشة</string>
     <string name="cp_title">منتقي الألوان</string>
     <string name="ai_chat_tap_output">اضغط لعرض المخرج بالكامل</string>
+    <string name="logic_import_code_sheet_title">استيراد كود Java</string>
+    <string name="logic_import_code_replace">استبدال الكود الحالي</string>
+    <string name="logic_import_code_append">إضافة للكود الحالي</string>
     <string name="cp_need_overlay">العرض فوق التطبيقات الأخرى</string>
     <string name="cp_need_overlay_desc">مطلوب لإظهار العدسة العائمة</string>
     <string name="cp_need_capture">تسجيل الشاشة</string>
@@ -316,11 +319,11 @@
     <string name="cp_state_idle">عند الطلب</string>
     <string name="cp_start">تشغيل العدسة العائمة</string>
     <string name="cp_stop">إيقاف العدسة</string>
-    <string name="cp_hint">اسحب الدائرة الكبيرة لتكبير البكسلات تحتها — وارفع إصبعك لنسخ الكود اللوني إلى الحافظة.</string>
+    <string name="cp_hint">اسحب العدسة — الكرة الرمادية الصغيرة تحت الدائرة هي التي تلتقط اللون. اضغط مطولاً على اسم اللون داخل الدائرة لنسخ الكود اللوني.</string>
     <string name="cp_copied">تم نسخ %1$s</string>
     <string name="cp_notification_channel">أدوات المطوّر</string>
     <string name="cp_notification_title">عدسة منتقي الألوان تعمل</string>
-    <string name="cp_notification_text">اسحب للتكبير · ارفع إصبعك للنسخ</string>
+    <string name="cp_notification_text">الكرة الرمادية تلتقط · اضغط مطولاً على الاسم للنسخ</string>
     <string name="cp_stop_action">إيقاف</string>
     <string name="li_live_inspect">فحص مباشر</string>
     <string name="li_live_waiting">جارٍ سؤال التطبيق الشغّال…</string>

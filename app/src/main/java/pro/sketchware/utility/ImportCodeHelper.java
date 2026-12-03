@@ -71,12 +71,27 @@ public final class ImportCodeHelper {
      * @return the number of imported items (events + methods)
      */
     public static int importIntoProject(String scId, ProjectFileBean project, String source) {
+        return importIntoProject(scId, project, source, false);
+    }
+
+    /**
+     * Same as {@link #importIntoProject(String, ProjectFileBean, String)}, with
+     * a {@code replaceExisting} mode: when true, the activity's current code
+     * (its events and MoreBlocks) is wiped first, so the imported source fully
+     * replaces it instead of being merged next to it.
+     */
+    public static int importIntoProject(String scId, ProjectFileBean project,
+                                        String source, boolean replaceExisting) {
         JavaToBlocksConverter.Result result = JavaToBlocksConverter.convert(source);
         if (result.moreBlocks.isEmpty()) {
             return 0;
         }
         String javaName = project.getJavaName();
         eC projectData = jC.a(scId);
+
+        if (replaceExisting) {
+            wipeActivityCode(projectData, javaName);
+        }
 
         registerVariables(projectData, javaName, result.variables);
         registerLists(projectData, javaName, result.lists);
@@ -97,7 +112,8 @@ public final class ImportCodeHelper {
             String eventName = mapped[1];
             String eventKey = targetId + "_" + eventName;
 
-            if (hasEventWithBlocks(projectData, javaName, targetId, eventName, eventKey)) {
+            if (!replaceExisting
+                    && hasEventWithBlocks(projectData, javaName, targetId, eventName, eventKey)) {
                 // Never overwrite existing logic: fall back to a MoreBlock.
                 continue;
             }
@@ -186,6 +202,24 @@ public final class ImportCodeHelper {
             }
         }
         return false;
+    }
+
+    /**
+     * Removes every event and MoreBlock of {@code javaName} — the "code" of the
+     * activity — using the same two-step removal EventBean.deleteEvent() uses
+     * (drop the block list, then drop the event itself). Components, variables
+     * and lists are deliberately kept: they may be referenced by other pages.
+     */
+    private static void wipeActivityCode(eC projectData, String javaName) {
+        for (EventBean event : new ArrayList<>(projectData.g(javaName))) {
+            projectData.k(javaName, event.targetId + "_" + event.eventName);
+            projectData.d(javaName, event.targetId, event.eventName);
+        }
+        ArrayList<Pair<String, String>> moreBlocks = projectData.i(javaName);
+        for (Pair<String, String> moreBlock : new ArrayList<>(moreBlocks)) {
+            projectData.k(javaName, moreBlock.first + "_moreBlock");
+            moreBlocks.remove(moreBlock);
+        }
     }
 
     private static void replaceOrAddEvent(eC projectData, String javaName, EventBean bean) {
