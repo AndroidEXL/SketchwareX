@@ -271,7 +271,7 @@ public class FileManagerActivity extends BaseAppCompatActivity {
                                     Helper.getResString(R.string.manage_assets_import_file_failed, e.getMessage())));
                         }
                     }
-                    runOnUiThread(this::refresh);
+                    runOnUiThread(FileManagerActivity.this::refresh);
                     executor.shutdown();
                 });
             }
