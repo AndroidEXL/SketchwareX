@@ -36,6 +36,8 @@ import java.util.regex.Pattern;
 import dev.pranav.filepicker.FilePickerCallback;
 import dev.pranav.filepicker.FilePickerDialogFragment;
 import dev.pranav.filepicker.FilePickerOptions;
+import dev.pranav.filepicker.SelectionMode;
+import pro.sketchware.activities.filemanager.ManagerAddOptions;
 import mod.hey.studios.code.SrcCodeEditor;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
@@ -138,16 +140,11 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
     private void setupUI() {
         binding.topAppBar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
         binding.topAppBar.setTitle(R.string.text_title_menu_java);
-        binding.showOptionsButton.setOnClickListener(view -> hideShowOptionsButton(false));
-        binding.closeButton.setOnClickListener(view -> hideShowOptionsButton(true));
-        binding.createNewButton.setOnClickListener(v -> {
-            showCreateDialog();
-            hideShowOptionsButton(true);
-        });
-        binding.importNewButton.setOnClickListener(v -> {
-            showImportDialog();
-            hideShowOptionsButton(true);
-        });
+        binding.optionsLayout.setVisibility(View.GONE);
+        binding.showOptionsButton.setOnClickListener(view -> ManagerAddOptions.show(this,
+                this::showImportDialog,
+                () -> ManagerAddOptions.importItems(this, new File(current_path), SelectionMode.FOLDER, this::refresh),
+                () -> ManagerAddOptions.createFolder(this, new File(current_path), this::refresh)));
 
     }
 
@@ -268,24 +265,37 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
     private void showImportDialog() {
         FilePickerOptions options = new FilePickerOptions();
         options.setMultipleSelection(true);
+        options.setSelectionMode(SelectionMode.FILE);
         options.setExtensions(new String[]{"java", "kt"});
         options.setTitle(Helper.getResString(R.string.manage_java_select_java_kotlin_files));
 
         FilePickerCallback callback = new FilePickerCallback() {
             @Override
             public void onFilesSelected(@NotNull List<? extends File> files) {
+                File destination = new File(current_path);
+                String packageName = getCurrentPkgName();
                 ExecutorService executor = Executors.newSingleThreadExecutor();
                 executor.execute(() -> {
+                    int skipped = 0;
                     for (File file : files) {
-                        String fileContent = FileUtil.readFile(file.getAbsolutePath());
-
-                        if (fileContent.contains("package ")) {
-                            fileContent = fileContent.replaceFirst(PACKAGE_DECL_REGEX, "package " + getCurrentPkgName() + (file.getName().endsWith(".java") ? ";" : "") + "\n");
+                        File target = new File(destination, file.getName());
+                        if (!file.isFile() || target.exists()) {
+                            skipped++;
+                            continue;
                         }
-
-                        FileUtil.writeFile(new File(current_path, file.getName()).getAbsolutePath(), fileContent);
+                        String fileContent = FileUtil.readFile(file.getAbsolutePath());
+                        if (fileContent.contains("package ")) {
+                            fileContent = fileContent.replaceFirst(PACKAGE_DECL_REGEX,
+                                    Matcher.quoteReplacement("package " + packageName + (file.getName().endsWith(".java") ? ";" : "") + "\n"));
+                        }
+                        FileUtil.writeFile(target.getAbsolutePath(), fileContent);
                     }
-                    runOnUiThread(ManageJavaActivity.this::refresh);
+                    int failures = skipped;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        refresh();
+                        if (failures > 0) SketchwareUtil.toastError(getString(R.string.manager_import_some_failed));
+                    });
                     executor.shutdown();
                 });
             }

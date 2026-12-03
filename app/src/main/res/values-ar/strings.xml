@@ -375,4 +375,8 @@
     <string name="sketchub_download_failed">تعذر تحميل المشروع من Sketchub. تحقق من الاتصال وحاول مجددًا، أو استخدم الموقع.</string>
     <string name="sketchub_format_not_supported">تم التحميل في مجلد التنزيلات، لكن صيغة المشروع لا تدعم الاستيراد التلقائي. المدعوم هو النسخ الاحتياطية المتوافقة مع Sketchware Pro.</string>
     <string name="sketchub_unsupported_type">هذا المشروع ليس نسخة احتياطية لـ Sketchware ولا يمكن استيراده كمشروع Sketchware.</string>
+    <string name="manager_folder_current">الفولدر: %1$s</string>
+    <string name="manager_folder_index_error">تعذر حفظ بيانات الفولدرات</string>
+    <string name="manager_no_supported_resources">لا توجد ملفات مدعومة داخل هذا الفولدر.</string>
+    <string name="manager_import_adjusted">تم تخطي بعض الملفات أو تغيير أسمائها لضمان صلاحية أسماء الموارد وعدم تكرارها.</string>
 </resources>

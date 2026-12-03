@@ -55,6 +55,8 @@ public class ManageFontActivity extends BaseAppCompatActivity {
                     projectFontsFragment.setSelectingMode(false);
                 } else if (collectionFontsFragment.isSelecting()) {
                     collectionFontsFragment.resetSelection();
+                } else if (binding.viewPager.getCurrentItem() == 0 && projectFontsFragment.navigateUpFolder()) {
+                    return;
                 } else {
                     k();
                     try {

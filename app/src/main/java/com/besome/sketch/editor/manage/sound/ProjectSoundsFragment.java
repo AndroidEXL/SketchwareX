@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.LinearLayout;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -23,6 +24,8 @@ import com.besome.sketch.beans.ProjectResourceBean;
 import com.besome.sketch.editor.manage.sound.ManageSoundActivity;
 import com.besome.sketch.editor.manage.common.AddResourceActivity;
 import com.besome.sketch.editor.manage.common.ResourceType;
+import com.besome.sketch.editor.manage.common.ResourceFolders;
+import pro.sketchware.activities.filemanager.ManagerAddOptions;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -43,7 +46,6 @@ import pro.sketchware.R;
 import pro.sketchware.databinding.FrManageSoundListBinding;
 import pro.sketchware.databinding.ManageSoundBinding;
 import pro.sketchware.databinding.ManageSoundListItemBinding;
-import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.SketchwareUtil;
 
 public class ProjectSoundsFragment extends qA {
@@ -53,6 +55,9 @@ public class ProjectSoundsFragment extends qA {
     private String sc_id;
     private Adapter adapter;
     private String dirPath = "";
+    private ResourceFolders resourceFolders;
+    private final ArrayList<ProjectResourceBean> visibleSounds = new ArrayList<>();
+    private int editingSoundIndex = -1;
 
     private FrManageSoundListBinding binding;
     private ManageSoundBinding actBinding;
@@ -60,11 +65,14 @@ public class ProjectSoundsFragment extends qA {
     private final ActivityResultLauncher<Intent> addSoundLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                    sounds.add(result.getData().getParcelableExtra("project_resource"));
+                    ProjectResourceBean added = result.getData().getParcelableExtra("project_resource");
+                    if (added == null) return;
+                    sounds.add(added);
+                    if (resourceFolders != null) resourceFolders.assign(added.resName, resourceFolders.current());
                     SketchwareUtil.toast(Helper.getResString(R.string.design_manager_message_add_complete));
 
                     if (adapter != null) {
-                        adapter.notifyDataSetChanged();
+                        refreshFolder();
                     }
                     updateNoSoundsTextVisibility();
                     if (getActivity() instanceof ManageSoundActivity) {
@@ -76,9 +84,11 @@ public class ProjectSoundsFragment extends qA {
     private final ActivityResultLauncher<Intent> editSoundLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && adapter != null) {
-                    sounds.set(adapter.lastSelectedSound, result.getData().getParcelableExtra("project_resource"));
+                    ProjectResourceBean edited = result.getData().getParcelableExtra("project_resource");
+                    if (edited == null || editingSoundIndex < 0 || editingSoundIndex >= sounds.size()) return;
+                    sounds.set(editingSoundIndex, edited);
                     SketchwareUtil.toast(Helper.getResString(R.string.design_manager_message_edit_complete));
-                    adapter.notifyDataSetChanged();
+                    refreshFolder();
                     updateNoSoundsTextVisibility();
                     if (getActivity() instanceof ManageSoundActivity) {
                         ((ManageSoundActivity) getActivity()).collectionSounds.loadProjectSounds();
@@ -87,7 +97,7 @@ public class ProjectSoundsFragment extends qA {
             });
 
     private void updateNoSoundsTextVisibility() {
-        if (sounds.isEmpty()) {
+        if (visibleSounds.isEmpty()) {
             binding.tvGuide.setVisibility(View.VISIBLE);
             binding.soundList.setVisibility(View.GONE);
         } else {
@@ -113,7 +123,9 @@ public class ProjectSoundsFragment extends qA {
         intent.putExtra("dir_path", dirPath);
         intent.putExtra("sound_names", getSoundsNames());
         intent.putExtra("request_code", 270);
-        intent.putExtra("project_resource", sounds.get(adapter.lastSelectedSound));
+        if (adapter.lastSelectedSound < 0 || adapter.lastSelectedSound >= visibleSounds.size()) return;
+        editingSoundIndex = sounds.indexOf(visibleSounds.get(adapter.lastSelectedSound));
+        intent.putExtra("project_resource", sounds.get(editingSoundIndex));
         editSoundLauncher.launch(intent);
     }
 
@@ -136,11 +148,28 @@ public class ProjectSoundsFragment extends qA {
             dirPath = savedInstanceState.getString("dir_path");
             sounds = savedInstanceState.getParcelableArrayList("sounds");
         }
+        editingSoundIndex = savedInstanceState == null ? -1 : savedInstanceState.getInt("editing_sound_index", -1);
+        resourceFolders = new ResourceFolders(requireActivity(), dirPath, false, (LinearLayout) binding.getRoot(),
+                savedInstanceState == null ? "" : savedInstanceState.getString("resource_folder", ""), folder -> {
+                    adapter.stopPlayback();
+                    refreshFolder();
+                });
+        refreshFolder();
+    }
+
+    public boolean navigateUpFolder() {
+        return resourceFolders != null && resourceFolders.goUp();
+    }
+
+    private void refreshFolder() {
+        if (sounds == null || adapter == null || binding == null) return;
+        visibleSounds.clear();
+        for (ProjectResourceBean bean : sounds) {
+            if (resourceFolders == null || resourceFolders.folderOf(bean.resName).equals(resourceFolders.current())) visibleSounds.add(bean);
+        }
         adapter.notifyDataSetChanged();
         updateNoSoundsTextVisibility();
     }
-
-
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
@@ -169,10 +198,10 @@ public class ProjectSoundsFragment extends qA {
                     ProjectResourceBean projectResourceBean = sounds.get(i);
                     projectResourceBean.curSoundPosition = 0;
                     if (projectResourceBean.isSelected) {
-                        sounds.remove(i);
+                        if (resourceFolders == null || resourceFolders.forget(projectResourceBean)) sounds.remove(i);
                     }
                 }
-                adapter.notifyDataSetChanged();
+                refreshFolder();
                 adapter.stopPlayback();
                 SketchwareUtil.toast(Helper.getResString(R.string.common_message_complete_delete));
             }
@@ -184,9 +213,11 @@ public class ProjectSoundsFragment extends qA {
         adapter = new Adapter(binding.soundList);
         binding.soundList.setAdapter(adapter);
         actBinding.fab.setOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!mB.a() && resourceFolders != null) {
                 setSelecting(false);
-                addSound();
+                ManagerAddOptions.show(requireActivity(), this::addSound,
+                        () -> resourceFolders.importFolder(sounds, this::refreshFolder),
+                        () -> resourceFolders.createFolder(this::refreshFolder));
             }
         });
         return binding.getRoot();
@@ -219,6 +250,8 @@ public class ProjectSoundsFragment extends qA {
         outState.putString("sc_id", sc_id);
         outState.putString("dir_path", dirPath);
         outState.putParcelableArrayList("sounds", sounds);
+        outState.putInt("editing_sound_index", editingSoundIndex);
+        if (resourceFolders != null) outState.putString("resource_folder", resourceFolders.current());
         super.onSaveInstanceState(outState);
     }
 
@@ -235,19 +268,16 @@ public class ProjectSoundsFragment extends qA {
     public void saveSounds() {
         for (ProjectResourceBean sound : sounds) {
             if (sound.isNew) {
-                String temporarySoundPath = getFilePathFromName(sound.resFullName);
-                FileUtil.deleteFile(temporarySoundPath);
-
-                String soundPath = getFilePathFromResource(sound);
-                FileUtil.deleteFile(soundPath);
-                FileUtil.copyFile(sound.resFullName, soundPath);
+                if (resourceFolders == null) throw new IllegalStateException("Resource folders not initialized");
+                try { resourceFolders.saveNewResource(sound); }
+                catch (java.io.IOException e) { throw new IllegalStateException("Could not save sound", e); }
             }
         }
         for (int i = 0; i < sounds.size(); i++) {
             ProjectResourceBean projectResourceBean = sounds.get(i);
             if (projectResourceBean.isNew) {
                 String str = projectResourceBean.resFullName;
-                String substring = str.substring(str.lastIndexOf("."));
+                String substring = str.substring(str.lastIndexOf(".")).toLowerCase(Locale.ROOT);
                 sounds.set(i, new ProjectResourceBean(ProjectResourceBean.PROJECT_RES_TYPE_FILE, projectResourceBean.resName, projectResourceBean.resName + substring));
             }
         }
@@ -278,7 +308,7 @@ public class ProjectSoundsFragment extends qA {
             actBinding.fab.show();
             actBinding.layoutBtnGroup.setVisibility(View.GONE);
         }
-        adapter.notifyDataSetChanged();
+        refreshFolder();
     }
 
     private ArrayList<String> getSoundsNames() {
@@ -318,14 +348,11 @@ public class ProjectSoundsFragment extends qA {
         } else {
             SketchwareUtil.toast(Helper.getResString(R.string.design_manager_message_import_complete));
             sounds.addAll(newResources);
-            adapter.notifyDataSetChanged();
+            if (resourceFolders != null) for (ProjectResourceBean bean : newResources) resourceFolders.assign(bean.resName, resourceFolders.current());
+            refreshFolder();
         }
 
         updateNoSoundsTextVisibility();
-    }
-
-    private String getFilePathFromName(String str) {
-        return dirPath + File.separator + str;
     }
 
     private String getFilePathFromResource(ProjectResourceBean projectResourceBean) {
@@ -358,18 +385,18 @@ public class ProjectSoundsFragment extends qA {
 
         @Override
         public ProjectResourceBean getData(int position) {
-            return sounds.get(position);
+            return visibleSounds.get(position);
         }
 
         @Override
         public Path getAudio(int position) {
-            var bean = sounds.get(position);
+            var bean = visibleSounds.get(position);
             return Paths.get(bean.isNew ? bean.resFullName : getFilePathFromResource(bean));
         }
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            ProjectResourceBean bean = sounds.get(position);
+            ProjectResourceBean bean = visibleSounds.get(position);
 
             if (!isSelecting) {
                 var audioMetadata = holder.audioMetadata;
@@ -411,7 +438,7 @@ public class ProjectSoundsFragment extends qA {
 
         @Override
         public int getItemCount() {
-            return sounds.size();
+            return visibleSounds.size();
         }
 
         private class ViewHolder extends SoundPlayingAdapter.ViewHolder {
@@ -425,21 +452,20 @@ public class ProjectSoundsFragment extends qA {
                 binding.chkSelect.setVisibility(View.GONE);
 
                 binding.imgPlay.setOnClickListener(v -> {
-                    if (!mB.a()) {
-                        lastSelectedSound = getLayoutPosition();
-                        if (!isSelecting) {
-                            soundPlayer.onPlayPressed(lastSelectedSound);
-                        }
+                    int position = getLayoutPosition();
+                    if (!mB.a() && position != RecyclerView.NO_POSITION && position < visibleSounds.size()) {
+                        lastSelectedSound = position;
+                        if (!isSelecting) soundPlayer.onPlayPressed(position);
                     }
                 });
 
                 binding.layoutItem.setOnClickListener(v -> {
-                    if (!mB.a()) {
-                        lastSelectedSound = getLayoutPosition();
-                    }
+                    int position = getLayoutPosition();
+                    if (mB.a() || position == RecyclerView.NO_POSITION || position >= visibleSounds.size()) return;
+                    lastSelectedSound = position;
                     if (isSelecting) {
                         binding.chkSelect.setChecked(!binding.chkSelect.isChecked());
-                        sounds.get(lastSelectedSound).isSelected = binding.chkSelect.isChecked();
+                        visibleSounds.get(lastSelectedSound).isSelected = binding.chkSelect.isChecked();
                         notifyItemChanged(lastSelectedSound);
                     } else {
                         stopPlayback();
@@ -448,10 +474,12 @@ public class ProjectSoundsFragment extends qA {
                 });
 
                 binding.layoutItem.setOnLongClickListener(v -> {
+                    int position = getLayoutPosition();
+                    if (position == RecyclerView.NO_POSITION || position >= visibleSounds.size()) return false;
                     setSelecting(true);
-                    lastSelectedSound = getLayoutPosition();
+                    lastSelectedSound = position;
                     binding.chkSelect.setChecked(!binding.chkSelect.isChecked());
-                    sounds.get(lastSelectedSound).isSelected = binding.chkSelect.isChecked();
+                    visibleSounds.get(lastSelectedSound).isSelected = binding.chkSelect.isChecked();
                     return true;
                 });
             }

@@ -40,6 +40,7 @@ import dev.pranav.filepicker.SelectionMode;
 import mod.hey.studios.code.SrcCodeEditor;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.activities.filemanager.ManagerAddOptions;
 import pro.sketchware.databinding.DialogCreateNewFileLayoutBinding;
 import pro.sketchware.databinding.DialogInputLayoutBinding;
 import pro.sketchware.databinding.ManageFileBinding;
@@ -92,16 +93,11 @@ public class ManageAssetsActivity extends BaseAppCompatActivity {
 
     private void setupUI() {
         binding.topAppBar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
-        binding.showOptionsButton.setOnClickListener(view -> hideShowOptionsButton(false));
-        binding.closeButton.setOnClickListener(view -> hideShowOptionsButton(true));
-        binding.createNewButton.setOnClickListener(v -> {
-            showCreateDialog();
-            hideShowOptionsButton(true);
-        });
-        binding.importNewButton.setOnClickListener(v -> {
-            showImportDialog();
-            hideShowOptionsButton(true);
-        });
+        binding.optionsLayout.setVisibility(View.GONE);
+        binding.showOptionsButton.setOnClickListener(view -> ManagerAddOptions.show(this,
+                () -> ManagerAddOptions.importItems(this, new File(current_path), SelectionMode.FILE, this::refresh),
+                () -> ManagerAddOptions.importItems(this, new File(current_path), SelectionMode.FOLDER, this::refresh),
+                () -> ManagerAddOptions.createFolder(this, new File(current_path), this::refresh)));
 
     }
 

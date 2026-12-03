@@ -61,6 +61,8 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
                     projectSounds.setSelecting(false);
                 } else if (collectionSounds.isSelecting()) {
                     collectionSounds.resetSelection();
+                } else if (binding.viewPager.getCurrentItem() == 0 && projectSounds.navigateUpFolder()) {
+                    return;
                 } else {
                     k();
                     try {

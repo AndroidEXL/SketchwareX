@@ -1328,4 +1328,8 @@ ACTION_VIEW
     <string name="sketchub_download_failed">Sketchub could not provide the download. Check your connection and try again, or use the website.</string>
     <string name="sketchub_format_not_supported">Downloaded to Downloads, but this project format cannot be imported automatically. Only compatible Sketchware Pro backups are supported.</string>
     <string name="sketchub_unsupported_type">This project is not a Sketchware backup and cannot be imported as a Sketchware project.</string>
+    <string name="manager_folder_current">Folder: %1$s</string>
+    <string name="manager_folder_index_error">Could not save folder information</string>
+    <string name="manager_no_supported_resources">No supported resources were found in this folder.</string>
+    <string name="manager_import_adjusted">Some files were skipped or renamed to keep resource names valid and unique.</string>
 </resources>

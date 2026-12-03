@@ -11,6 +11,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -21,9 +22,12 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.besome.sketch.beans.ProjectResourceBean;
 import com.besome.sketch.editor.manage.common.AddResourceActivity;
 import com.besome.sketch.editor.manage.common.ResourceType;
+import com.besome.sketch.editor.manage.common.ResourceFolders;
+import pro.sketchware.activities.filemanager.ManagerAddOptions;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import a.a.a.jC;
@@ -35,7 +39,6 @@ import pro.sketchware.R;
 import pro.sketchware.databinding.FrManageFontListBinding;
 import pro.sketchware.databinding.ManageFontBinding;
 import pro.sketchware.databinding.ManageFontListItemBinding;
-import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.SketchwareUtil;
 
 public class ProjectFontsFragment extends qA {
@@ -48,6 +51,8 @@ public class ProjectFontsFragment extends qA {
     private FrManageFontListBinding binding;
     private fontAdapter adapter;
     private ManageFontBinding actBinding;
+    private ResourceFolders resourceFolders;
+    private final ArrayList<ProjectResourceBean> visibleFonts = new ArrayList<>();
 
     private final ActivityResultLauncher<Intent> addFontLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -55,8 +60,9 @@ public class ProjectFontsFragment extends qA {
                     ProjectResourceBean resourceBean = result.getData().getParcelableExtra("resource_bean");
                     if (resourceBean != null) {
                         projectResourceBeans.add(resourceBean);
+                        if (resourceFolders != null) resourceFolders.assign(resourceBean.resName, resourceFolders.current());
                         if (adapter != null) {
-                            adapter.notifyDataSetChanged();
+                            refreshFolder();
                         }
                         toggleEmptyStateVisibility();
                         if (getActivity() instanceof ManageFontActivity) {
@@ -80,10 +86,6 @@ public class ProjectFontsFragment extends qA {
         return dirPath +
                 File.separator +
                 resFullName;
-    }
-
-    public void importFont(String sourcePath, String destPath) {
-        FileUtil.copyFile(sourcePath, destPath);
     }
 
     public void handleResourceImport(ArrayList<ProjectResourceBean> resourceBeans) {
@@ -113,7 +115,8 @@ public class ProjectFontsFragment extends qA {
         } else {
             SketchwareUtil.toast(Helper.getResString(R.string.design_manager_message_import_complete));
             projectResourceBeans.addAll(newResourceBeans);
-            adapter.notifyDataSetChanged();
+            if (resourceFolders != null) for (ProjectResourceBean bean : newResourceBeans) resourceFolders.assign(bean.resName, resourceFolders.current());
+            refreshFolder();
         }
 
         toggleEmptyStateVisibility();
@@ -131,7 +134,7 @@ public class ProjectFontsFragment extends qA {
             projectResourceBeans.forEach(bean -> bean.isSelected = false);
         }
 
-        adapter.notifyDataSetChanged();
+        refreshFolder();
     }
 
     public boolean isResourceNameExist(String resourceName) {
@@ -161,8 +164,10 @@ public class ProjectFontsFragment extends qA {
         for (ProjectResourceBean resourceBean : projectResourceBeans) {
             if (resourceBean.isNew) {
                 try {
-                    importFont(resourceBean.resFullName, getResourceFilePath(resourceBean));
-                } catch (Exception ignored) {
+                    if (resourceFolders == null) throw new IllegalStateException("Resource folders not initialized");
+                    resourceFolders.saveNewResource(resourceBean);
+                } catch (Exception e) {
+                    throw new IllegalStateException("Could not save font in its folder", e);
                 }
             }
         }
@@ -170,7 +175,7 @@ public class ProjectFontsFragment extends qA {
         for (int i = 0; i < projectResourceBeans.size(); i++) {
             ProjectResourceBean resourceBean = projectResourceBeans.get(i);
             if (resourceBean.isNew) {
-                String fileExtension = resourceBean.resFullName.substring(resourceBean.resFullName.lastIndexOf("."));
+                String fileExtension = resourceBean.resFullName.substring(resourceBean.resFullName.lastIndexOf(".")).toLowerCase(Locale.ROOT);
                 String newFileName = resourceBean.resName + fileExtension;
                 resourceBean = new ProjectResourceBean(
                         ProjectResourceBean.PROJECT_RES_TYPE_FILE,
@@ -188,7 +193,7 @@ public class ProjectFontsFragment extends qA {
     }
 
     public final void toggleEmptyStateVisibility() {
-        if (projectResourceBeans.isEmpty()) {
+        if (visibleFonts.isEmpty()) {
             binding.tvGuide.setVisibility(View.VISIBLE);
             binding.fontList.setVisibility(View.GONE);
         } else {
@@ -225,11 +230,24 @@ public class ProjectFontsFragment extends qA {
             projectResourceBeans = bundle.getParcelableArrayList("fonts");
         }
 
+        resourceFolders = new ResourceFolders(requireActivity(), dirPath, true, (LinearLayout) binding.getRoot(),
+                bundle == null ? "" : bundle.getString("resource_folder", ""), folder -> refreshFolder());
+        refreshFolder();
+    }
+
+    public boolean navigateUpFolder() {
+        return resourceFolders != null && resourceFolders.goUp();
+    }
+
+    private void refreshFolder() {
+        if (projectResourceBeans == null || adapter == null || binding == null) return;
+        visibleFonts.clear();
+        for (ProjectResourceBean bean : projectResourceBeans) {
+            if (resourceFolders == null || resourceFolders.folderOf(bean.resName).equals(resourceFolders.current())) visibleFonts.add(bean);
+        }
         adapter.notifyDataSetChanged();
         toggleEmptyStateVisibility();
     }
-
-
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration configuration) {
@@ -257,7 +275,7 @@ public class ProjectFontsFragment extends qA {
 
                 for (int i = projectResourceBeans.size() - 1; i >= 0; i--) {
                     if (projectResourceBeans.get(i).isSelected) {
-                        projectResourceBeans.remove(i);
+                        if (resourceFolders == null || resourceFolders.forget(projectResourceBeans.get(i))) projectResourceBeans.remove(i);
                     }
                 }
 
@@ -291,8 +309,11 @@ public class ProjectFontsFragment extends qA {
 
         actBinding.fab.setVisibility(View.VISIBLE);
         actBinding.fab.setOnClickListener(view -> {
+            if (resourceFolders == null) return;
             setSelectingMode(false);
-            toFontActivity();
+            ManagerAddOptions.show(requireActivity(), this::toFontActivity,
+                    () -> resourceFolders.importFolder(projectResourceBeans, this::refreshFolder),
+                    () -> resourceFolders.createFolder(this::refreshFolder));
         });
 
         return binding.getRoot();
@@ -322,6 +343,7 @@ public class ProjectFontsFragment extends qA {
         bundle.putString("sc_id", sc_id);
         bundle.putString("dir_path", dirPath);
         bundle.putParcelableArrayList("fonts", projectResourceBeans);
+        if (resourceFolders != null) bundle.putString("resource_folder", resourceFolders.current());
         super.onSaveInstanceState(bundle);
     }
 
@@ -334,12 +356,12 @@ public class ProjectFontsFragment extends qA {
 
         @Override
         public int getItemCount() {
-            return projectResourceBeans.size();
+            return visibleFonts.size();
         }
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            ProjectResourceBean resource = projectResourceBeans.get(position);
+            ProjectResourceBean resource = visibleFonts.get(position);
 
             if (isSelecting) {
                 holder.binding.imgFont.setVisibility(View.GONE);
@@ -391,26 +413,26 @@ public class ProjectFontsFragment extends qA {
 
                 binding.layoutItem.setOnClickListener(view -> {
                     selectedPosition = getLayoutPosition();
+                    if (selectedPosition == RecyclerView.NO_POSITION || selectedPosition >= visibleFonts.size()) return;
 
                     if (isSelecting) {
                         boolean newState = !binding.chkSelect.isChecked();
                         binding.chkSelect.setChecked(newState);
-                        projectResourceBeans.get(selectedPosition).isSelected = newState;
+                        visibleFonts.get(selectedPosition).isSelected = newState;
                         notifyItemChanged(selectedPosition);
-                    } else {
-                        importFont(projectResourceBeans.get(getLayoutPosition()).resFullName, getResourceFilePath(projectResourceBeans.get(getLayoutPosition())));
                     }
                 });
 
                 binding.layoutItem.setOnLongClickListener(view -> {
-                    setSelectingMode(true);
                     selectedPosition = getLayoutPosition();
+                    if (selectedPosition == RecyclerView.NO_POSITION || selectedPosition >= visibleFonts.size()) return false;
+                    setSelectingMode(true);
 
                     boolean newState = !binding.chkSelect.isChecked();
                     binding.chkSelect.setChecked(newState);
-                    projectResourceBeans.get(selectedPosition).isSelected = newState;
-
-                    return false;
+                    visibleFonts.get(selectedPosition).isSelected = newState;
+                    notifyItemChanged(selectedPosition);
+                    return true;
                 });
             }
         }

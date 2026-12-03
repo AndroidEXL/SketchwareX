@@ -40,6 +40,7 @@ import mod.bobur.VectorDrawableLoader;
 import mod.hey.studios.code.SrcCodeEditor;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
+import pro.sketchware.activities.filemanager.ManagerAddOptions;
 import pro.sketchware.databinding.DialogCreateNewFileLayoutBinding;
 import pro.sketchware.databinding.DialogInputLayoutBinding;
 import pro.sketchware.databinding.ManageFileBinding;
@@ -153,22 +154,11 @@ public class ManageResourceActivity extends BaseAppCompatActivity {
     private void initToolbar() {
         binding.topAppBar.setTitle(R.string.text_title_menu_resource);
         binding.topAppBar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-        binding.showOptionsButton.setOnClickListener(view -> {
-            if (isInMainDirectory()) {
-                createNewDialog(true);
-                return;
-            }
-            hideShowOptionsButton(false);
-        });
-        binding.closeButton.setOnClickListener(view -> hideShowOptionsButton(true));
-        binding.createNewButton.setOnClickListener(v -> {
-            createNewDialog(isInMainDirectory());
-            hideShowOptionsButton(true);
-        });
-        binding.importNewButton.setOnClickListener(v -> {
-            dialog.show(getSupportFragmentManager(), "filePicker");
-            hideShowOptionsButton(true);
-        });
+        binding.optionsLayout.setVisibility(View.GONE);
+        binding.showOptionsButton.setOnClickListener(view -> ManagerAddOptions.show(this,
+                () -> ManagerAddOptions.importItems(this, new File(temp), SelectionMode.FILE, () -> handleAdapter(temp)),
+                () -> ManagerAddOptions.importItems(this, new File(temp), SelectionMode.FOLDER, () -> handleAdapter(temp)),
+                () -> ManagerAddOptions.createFolder(this, new File(temp), () -> handleAdapter(temp))));
 
     }
 
