@@ -185,6 +185,8 @@
     <string name="gh_auth_failed">فشل تسجيل الدخول: %1$s</string>
     <string name="gh_device_code_title">أدخل هذا الرمز في GitHub</string>
     <string name="gh_device_code_msg">1. اضغط \"افتح github.com\"\n2. أدخل الرمز:\n\n%1$s</string>
+    <string name="gh_device_code_steps">انسخ الرمز ثم اضغط «افتح github.com» وأدخله هناك.\nالنافذة السفلية ستبقى ظاهرة ولن تختفي عند الانتقال إلى المتصفح.</string>
+    <string name="gh_waiting_authorization">في انتظار GitHub… اترك النافذة مفتوحة وسيكتمل تسجيل الدخول تلقائيًا.</string>
     <string name="gh_open_github">افتح github.com</string>
     <string name="gh_copy_code">نسخ الرمز</string>
     <string name="gh_code_copied">تم نسخ الرمز</string>

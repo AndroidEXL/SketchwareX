@@ -106,6 +106,8 @@ ex)\"*/*\", \"image/*\", \"audio/*\", \"text/*\""</string>
     <string name="gh_auth_failed">Sign-in failed: %1$s</string>
     <string name="gh_device_code_title">Enter this code on GitHub</string>
     <string name="gh_device_code_msg">1. Tap \"Open github.com\"\n2. Enter the code:\n\n%1$s</string>
+    <string name="gh_device_code_steps">Copy the code, then tap \"Open github.com\" and paste it there.\nThis sheet stays open - it won\'t disappear when you switch to the browser.</string>
+    <string name="gh_waiting_authorization">Waiting for GitHub… keep this sheet open; sign-in completes automatically.</string>
     <string name="gh_open_github">Open github.com</string>
     <string name="gh_copy_code">Copy code</string>
     <string name="gh_code_copied">Code copied</string>
