@@ -1,6 +1,7 @@
 package pro.sketchware.activities.filemanager;
 
 import android.annotation.SuppressLint;
+import android.view.ViewGroup;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -270,7 +271,7 @@ public class FileManagerActivity extends BaseAppCompatActivity {
                                     Helper.getResString(R.string.manage_assets_import_file_failed, e.getMessage())));
                         }
                     }
-                    runOnUiThread(this@FileManagerActivity::refresh);
+                    runOnUiThread(this::refresh);
                     executor.shutdown();
                 });
             }

@@ -374,7 +374,7 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         super.onDestroy();
         stopRequested = true;
         if (running) {

@@ -127,7 +127,7 @@ public class LogCatActivity extends BaseAppCompatActivity implements LogCatManag
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         super.onDestroy();
         manager.removeListener(this);
         Shizuku.removeRequestPermissionResultListener(permissionResultListener);

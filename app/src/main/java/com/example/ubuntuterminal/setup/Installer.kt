@@ -36,6 +36,7 @@ class Installer(private val context: Context, private val listener: Listener) {
 
         private const val ROOTFS_NAME = "ubuntu-base-$UBUNTU_VERSION-base-%s.tar.gz"
 
+        @JvmStatic
         fun rootfsDir(ctx: Context): File = File(ctx.filesDir, "ubuntu-rootfs")
 
         /** Persistent home directory, bind-mounted onto /root by PRoot. */
