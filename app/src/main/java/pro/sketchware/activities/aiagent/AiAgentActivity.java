@@ -18,6 +18,7 @@ import com.google.gson.JsonObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -52,6 +53,8 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
 
     private volatile boolean running;
     private volatile boolean stopRequested;
+    /** Newest streamed partial text; the UI thread copies it into the live item. */
+    private volatile String latestStreamText = "";
     private android.widget.ImageButton sendButton;
     /** The bubble currently being streamed live (removed once finalized). */
     private ChatItem liveItem;
@@ -167,11 +170,10 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
                 ChatItem live = ChatItem.ai("", null);
                 live.pending = true;
                 liveItem = live;
-                synchronized (items) {
+                runOnUiSync(() -> {
                     items.add(live);
                     chat.items = items;
-                }
-                postAdapterChanged();
+                });
 
                 final long[] lastPaint = {0L};
                 String content = AiApiClient.chatStream(settings, messages, partial -> {
@@ -179,21 +181,26 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
                         // abort the stream: disconnects immediately, error is suppressed
                         throw new RuntimeException(new java.io.IOException("stopped"));
                     }
-                    live.text = partial;
-                    // repaint at most ~8x/second so token bursts stay smooth
+                    latestStreamText = partial;
+                    // coalesce bursts: the UI thread paints the newest text at most
+                    // ~8x/second; the item itself is only ever mutated on the UI
+                    // thread so the ListView can never see an unnotified change
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastPaint[0] < 125 && !stopRequested) {
                         return;
                     }
                     lastPaint[0] = now;
-                    postAdapterChanged();
+                    main.post(() -> {
+                        live.text = latestStreamText;
+                        adapter.notifyDataSetChanged();
+                        updateEmptyState();
+                    });
                 });
                 liveItem = null;
-                synchronized (items) {
+                runOnUiSync(() -> {
                     items.remove(live);
                     chat.items = items;
-                }
-                postAdapterChanged();
+                });
                 if (stopRequested) break;
 
                 List<BlockParser.Block> blocks = BlockParser.parse(content);
@@ -225,10 +232,10 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
             ChatItem leftover = liveItem;
             liveItem = null;
             if (leftover != null) {
-                synchronized (items) {
+                runOnUiSync(() -> {
                     items.remove(leftover);
                     chat.items = items;
-                }
+                });
             }
             running = false;
             main.post(() -> {
@@ -240,23 +247,45 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
         }
     }
 
+    /** Runs a mutation of the adapter's data ON the UI thread and blocks the
+     * calling (agent) thread until it has been applied, so a ListView layout
+     * can never observe changed content without its notifyDataSetChanged. */
+    private void runOnUiSync(Runnable mutation) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            mutation.run();
+            adapter.notifyDataSetChanged();
+            updateEmptyState();
+            return;
+        }
+        CountDownLatch done = new CountDownLatch(1);
+        main.post(() -> {
+            try {
+                mutation.run();
+            } finally {
+                done.countDown();
+            }
+        });
+        try {
+            done.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private void runTerminalCommand(String command) {
         ChatItem item = ChatItem.terminal(command);
-        int position;
-        synchronized (items) {
+        runOnUiSync(() -> {
             items.add(item);
             chat.items = items;
-            position = items.size() - 1;
-        }
-        postAdapterChanged();
+        });
 
         TerminalController.Result result = terminal.runCommand(command, COMMAND_TIMEOUT_MS);
 
-        synchronized (items) {
+        runOnUiSync(() -> {
             item.pending = false;
             item.output = result.output;
             item.exitCode = result.exitCode;
-        }
+        });
         postAdapterChanged();
         store.saveChat(chat);
 
@@ -424,10 +453,10 @@ public class AiAgentActivity extends BaseAppCompatActivity implements ChatHistor
     //region UI helpers
 
     private void postAiMessage(String text, String raw) {
-        synchronized (items) {
+        runOnUiSync(() -> {
             items.add(ChatItem.ai(text, raw));
             chat.items = items;
-        }
+        });
         postAdapterChanged();
     }
 

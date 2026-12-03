@@ -288,14 +288,37 @@ public final class GitHubApiClient {
         return response.getAsJsonArray("jobs");
     }
 
+    /** Artifacts of a workflow run. */
+    public static JsonArray listRunArtifacts(String token, String fullName, long runId) throws IOException {
+        JsonObject response = get(token, "/repos/" + fullName + "/actions/runs/"
+                + runId + "/artifacts?per_page=50");
+        return response.getAsJsonArray("artifacts");
+    }
+
+    /** Follows up to five 3xx hops; signed targets need the fresh unauthenticated
+     * connection the loop builds. GitHub's log/artifact endpoints answer 303. */
+    private static HttpURLConnection followRedirects(String token, String url) throws IOException {
+        HttpURLConnection connection = open(token, url, "GET");
+        for (int hop = 0; hop < 5; hop++) {
+            int status = connection.getResponseCode();
+            if (status != 301 && status != 302 && status != 303
+                    && status != 307 && status != 308) {
+                return connection;
+            }
+            String location = connection.getHeaderField("Location");
+            connection.disconnect();
+            if (location == null || location.isEmpty()) {
+                throw new IOException("Redirect without Location (HTTP " + status + ")");
+            }
+            connection = (HttpURLConnection) new URL(location).openConnection();
+        }
+        throw new IOException("Too many redirects");
+    }
+
     /** Downloads any URL as text, following unsigned redirects (used for job logs). */
     public static String downloadText(String token, String url) throws IOException {
-        HttpURLConnection connection = open(token, url, "GET");
+        HttpURLConnection connection = followRedirects(token, url);
         int status = connection.getResponseCode();
-        if (status == 302 || status == 301 || status == 307) {
-            connection = (HttpURLConnection) new URL(connection.getHeaderField("Location")).openConnection();
-            status = connection.getResponseCode();
-        }
         if (status >= 300) {
             throw new IOException("HTTP " + status);
         }
@@ -328,13 +351,8 @@ public final class GitHubApiClient {
     }
 
     private static void downloadToFile(String token, String url, File destination) throws IOException {
-        HttpURLConnection connection = open(token, url, "GET");
+        HttpURLConnection connection = followRedirects(token, url);
         int status = connection.getResponseCode();
-        if (status == 302 || status == 301 || status == 307) {
-            // codeload / raw redirects need a fresh unsigned connection
-            connection = (HttpURLConnection) new URL(connection.getHeaderField("Location")).openConnection();
-            status = connection.getResponseCode();
-        }
         if (status >= 300) {
             throw new IOException("HTTP " + status);
         }

@@ -276,6 +276,8 @@
     <string name="ga_success">البناء نجح! الـ APK في artifacts بتاعة الـ run</string>
     <string name="ga_failed">فشل البناء — شوف اللوج</string>
     <string name="ga_upload_failed">فشل: %1$s</string>
+    <string name="ga_downloading">تم البناء بنجاح — جارٍ تنزيل الـ APK…</string>
+    <string name="ga_apk_saved">تم حفظ الـ APK: %1$s</string>
     <string name="ga_stopped">تم إيقاف متابعة البناء</string>
     <string name="ga_stop">إيقاف المتابعة</string>
     <string name="design_run_with_emulator">تشغيل في المحاكي</string>

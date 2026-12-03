@@ -246,10 +246,13 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                 post(() -> {
                     setStatus(finalText);
                     appendLog("=== " + ("success".equals(conclusion)
-                            ? "BUILD DONE (APK is in the run artifacts)"
+                            ? "BUILD DONE (downloading the APK…)"
                             : "BUILD FAILED (" + conclusion + ")") + " ===");
                     SketchwareUtil.toast(finalText);
                 });
+                if (ok) {
+                    downloadApk(token, fullName, runId);
+                }
                 return;
             }
 
@@ -310,6 +313,84 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
             }
         } catch (Exception e) {
             // logs may not exist yet while steps run; ignore quietly
+        }
+    }
+
+    /** Downloads the run's "apk" artifact (a zip), extracts the APK into
+     * /sdcard/Download and opens the system installer. */
+    private void downloadApk(String token, String fullName, long runId) {
+        try {
+            JsonArray artifacts = GitHubApiClient.listRunArtifacts(token, fullName, runId);
+            String archiveUrl = null;
+            for (JsonElement element : artifacts) {
+                JsonObject artifact = element.getAsJsonObject();
+                if ("apk".equals(artifact.get("name").getAsString())
+                        && artifact.has("archive_download_url")) {
+                    archiveUrl = artifact.get("archive_download_url").getAsString();
+                    break;
+                }
+            }
+            if (archiveUrl == null) {
+                post(() -> appendLog("WARNING: no apk artifact found"));
+                return;
+            }
+            post(() -> setStatus(getString(R.string.ga_downloading)));
+            File zip = new File(getCacheDir(), "sketchware-apk.zip");
+            GitHubApiClient.downloadToFile(token, archiveUrl, zip);
+
+            File downloadDir = new File("/sdcard/Download");
+            if (!downloadDir.isDirectory() && !downloadDir.mkdirs()) {
+                downloadDir = getExternalFilesDir(null);
+            }
+            File target = new File(downloadDir, "SketchwarePro-" + scId + ".apk");
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.BufferedInputStream(new java.io.FileInputStream(zip)))) {
+                java.util.zip.ZipEntry entry;
+                boolean found = false;
+                byte[] buffer = new byte[16384];
+                while ((entry = zin.getNextEntry()) != null) {
+                    if (entry.isDirectory() || !entry.getName().endsWith(".apk")) {
+                        continue;
+                    }
+                    try (java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                        int n;
+                        while ((n = zin.read(buffer)) != -1) {
+                            out.write(buffer, 0, n);
+                        }
+                    }
+                    found = true;
+                    break;
+                }
+                if (!found) {
+                    post(() -> appendLog("WARNING: artifact zip contains no APK"));
+                    return;
+                }
+            }
+            zip.delete();
+            post(() -> {
+                appendLog("=== APK saved to " + target.getAbsolutePath() + " ===");
+                setStatus(getString(R.string.ga_apk_saved, target.getName()));
+                SketchwareUtil.toast(getString(R.string.ga_apk_saved, target.getAbsolutePath()));
+                installApk(target);
+            });
+        } catch (Exception e) {
+            post(() -> appendLog("=== APK download failed: " + e.getMessage() + " ==="));
+        }
+    }
+
+    /** Opens the system package installer for the downloaded APK. */
+    private void installApk(File apk) {
+        try {
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this,
+                    getPackageName() + ".provider", apk);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(install);
+        } catch (Exception e) {
+            post(() -> appendLog("Open the APK from /sdcard/Download to install ("
+                    + e.getMessage() + ")"));
         }
     }
 

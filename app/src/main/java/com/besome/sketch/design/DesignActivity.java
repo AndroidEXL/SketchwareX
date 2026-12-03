@@ -87,6 +87,7 @@ import java.util.concurrent.Executors;
 import a.a.a.DB;
 import a.a.a.GB;
 import a.a.a.Ox;
+import com.besome.sketch.beans.SrcCodeBean;
 import a.a.a.ProjectBuilder;
 import a.a.a.ViewEditorFragment;
 import a.a.a.bB;
@@ -177,10 +178,9 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     private boolean codeModeActive;
     private boolean codeModeIsView;
     private String codeModeFileName;
-    private final com.google.gson.Gson codeModeGson = new com.google.gson.GsonBuilder()
-            .setPrettyPrinting()
-            .disableHtmlEscaping()
-            .create();
+    /** Unsaved editor text of each code mode while switching between tabs. */
+    private String codeModeXmlBuffer;
+    private String codeModeJavaBuffer;
     private FloatingProgressWindow fProgress;
     private boolean buildCancelReceiverRegistered;
     private final ActivityResultLauncher<Intent> openCollectionManager = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -643,6 +643,22 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
 
             @Override
             public void onPageSelected(int position) {
+                if (codeModeActive) {
+                    // the overlay shows the code of the selected tab: View = XML,
+                    // Logic = Activity.java; the Component tab has no code file
+                    if (position == 2) {
+                        viewPager.setCurrentItem(currentTabNumber);
+                        SketchwareUtil.toast(Helper.getResString(
+                                R.string.design_code_mode_unsupported_tab));
+                        return;
+                    }
+                    if (position != (codeModeIsView ? 0 : 1)) {
+                        switchCodeModeContent(position);
+                    }
+                    currentTabNumber = position;
+                    updateCodeModeMenuItem();
+                    return;
+                }
                 if (currentTabNumber == 1) {
                     if (eventTabAdapter != null) {
                         eventTabAdapter.c();
@@ -910,17 +926,47 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         }
     }
 
-    /** While the code overlay is open the editor lives inside the current page,
-     * so tabs and pager swipes must be locked - otherwise the user could switch
-     * pages while {@link #codeModeFileName} still refers to the opened one. */
-    private void lockCodeModeChrome(boolean locked) {
-        // consume every touch on the tab strip while the editor is open
-        binding.tabLayout.setOnTouchListener(locked ? (v, event) -> true : null);
-        if (locked) {
-            viewPager.disableTouchEvent();
+    /** While the code overlay is open the editor follows the selected tab:
+     * each mode keeps its own unsaved buffer so switching never loses edits. */
+    private void switchCodeModeContent(int position) {
+        String currentText = codeModeEditor.getText().toString();
+        if (codeModeIsView) {
+            codeModeXmlBuffer = currentText;
         } else {
-            viewPager.enableTouchEvent();
+            codeModeJavaBuffer = currentText;
         }
+        if (position == 0) {
+            showViewCode();
+        } else {
+            showEventCode();
+        }
+    }
+
+    /** Shows the View-tab code: the buffered XML, or generates it once. */
+    private void showViewCode() {
+        if (codeModeXmlBuffer != null) {
+            codeModeIsView = true;
+            codeModeFileName = Helper.getText(fileName);
+            codeModeTitle.setText(Helper.getResString(R.string.design_code_mode_view_title,
+                    codeModeFileName));
+            codeModeEditor.setText(codeModeXmlBuffer);
+            EditorUtils.loadXmlConfig(codeModeEditor);
+            return;
+        }
+        enterViewCodeMode();
+    }
+
+    /** Shows the Logic-tab code: the buffered Activity.java, or generates it once. */
+    private void showEventCode() {
+        if (codeModeJavaBuffer != null) {
+            codeModeIsView = false;
+            codeModeTitle.setText(Helper.getResString(R.string.design_code_mode_logic_title,
+                    codeModeFileName));
+            codeModeEditor.setText(codeModeJavaBuffer);
+            EditorUtils.loadJavaConfig(codeModeEditor);
+            return;
+        }
+        enterEventCodeMode();
     }
 
     /**
@@ -951,7 +997,6 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     EditorUtils.loadXmlConfig(codeModeEditor);
                     codeModeOverlay.setVisibility(View.VISIBLE);
                     codeModeActive = true;
-                    lockCodeModeChrome(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -1006,7 +1051,8 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     h();
                     codeModeOverlay.setVisibility(View.GONE);
                     codeModeActive = false;
-                    lockCodeModeChrome(false);
+                    codeModeXmlBuffer = null;
+                    codeModeJavaBuffer = null;
                     SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
                     if (viewTabAdapter != null) {
                         viewTabAdapter.i();
@@ -1023,9 +1069,9 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     /**
-     * Converts every event of the current page (view / component / activity /
-     * MoreBlock) into editable code. Each event becomes a commented section
-     * holding its blocks as JSON - the same format Sketchware stores blocks in.
+     * Shows the Activity's real Java source (generated exactly like the
+     * source-code viewer does). Editing it and pressing Sketchware converts
+     * the methods back into Sketchware blocks.
      */
     private void enterEventCodeMode() {
         if (projectFile == null) return;
@@ -1033,32 +1079,19 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         new Thread(() -> {
             try {
                 String javaName = projectFile.getJavaName();
-                var projectDataManager = jC.a(sc_id);
-                StringBuilder sb = new StringBuilder();
-                sb.append("// Sketchware logic code - ").append(javaName).append("\n");
-                sb.append("// Edit the JSON blocks, then press Sketchware to convert back\n\n");
-                for (Pair<String, String> moreBlock : projectDataManager.i(javaName)) {
-                    appendEventSection(sb, codeModeGson, javaName,
-                            moreBlock.first + "_moreBlock", projectDataManager);
-                }
-                HashMap<String, ArrayList<BlockBean>> allEvents = projectDataManager.b(javaName);
-                for (Map.Entry<String, ArrayList<BlockBean>> entry : allEvents.entrySet()) {
-                    appendEventSection(sb, codeModeGson, javaName, entry.getKey(), projectDataManager);
-                }
-                String content = sb.toString();
+                String content = generateActivityJava(javaName);
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     h();
                     codeModeFileName = javaName;
                     codeModeIsView = false;
+                    codeModeJavaBuffer = content;
                     codeModeTitle.setText(Helper.getResString(R.string.design_code_mode_logic_title,
                             javaName));
                     codeModeEditor.setText(content);
-                    codeModeEditor.setColorScheme(
-                            EditorUtils.getMaterialStyledScheme(codeModeEditor));
+                    EditorUtils.loadJavaConfig(codeModeEditor);
                     codeModeOverlay.setVisibility(View.VISIBLE);
                     codeModeActive = true;
-                    lockCodeModeChrome(true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -1069,57 +1102,47 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         }).start();
     }
 
-    private void appendEventSection(StringBuilder sb, com.google.gson.Gson gson,
-                                    String javaName, String eventFile, eC projectDataManager) {
-        ArrayList<BlockBean> blocks = projectDataManager.a(javaName, eventFile);
-        sb.append("// event: ").append(eventFile).append("\n");
-        sb.append(gson.toJson(blocks == null ? new ArrayList<BlockBean>() : blocks));
-        sb.append("\n\n");
+    /** Generates the page's Java source with the same pipeline the source
+     * viewer uses (view beans -> Jx code for the requested activity). */
+    private String generateActivityJava(String javaName) {
+        yq metadata = new yq(getBaseContext(), sc_id);
+        var fileManager = jC.b(sc_id);
+        var dataManager = jC.a(sc_id);
+        var libraryManager = jC.c(sc_id);
+        metadata.a(libraryManager, fileManager, dataManager, yq.ExportType.SOURCE_CODE_VIEWING);
+        ProjectBuilder builder = new ProjectBuilder(this, metadata);
+        builder.buildBuiltInLibraryInformation();
+        var beans = metadata.a(fileManager, dataManager, builder.getBuiltInLibraryManager());
+        for (SrcCodeBean bean : beans) {
+            if (bean.srcFileName.equals(javaName)) {
+                return bean.source;
+            }
+        }
+        throw new IllegalStateException("no generated source for " + javaName);
     }
 
     /**
-     * Parses every "// event:" section back into Sketchware blocks and stores
-     * them in the project, so the edits become real Sketchware blocks again.
+     * Converts the edited Activity.java back into Sketchware blocks: the Java
+     * is parsed into methods (same converter the Java import uses) and the
+     * page's previous code is replaced with the result.
      */
     private void exitEventCodeMode() {
         String content = codeModeEditor.getText().toString();
         k();
         new Thread(() -> {
             try {
-                String javaName = codeModeFileName;
-                LinkedHashMap<String, StringBuilder> sections = new LinkedHashMap<>();
-                String currentEvent = null;
-                for (String line : content.split("\n")) {
-                    String trimmed = line.trim();
-                    if (trimmed.startsWith("// event: ")) {
-                        currentEvent = trimmed.substring("// event: ".length()).trim();
-                        sections.put(currentEvent, new StringBuilder());
-                    } else if (currentEvent != null && !trimmed.startsWith("//")) {
-                        sections.get(currentEvent).append(line).append('\n');
-                    }
-                }
-                java.lang.reflect.Type blockListType =
-                        new com.google.gson.reflect.TypeToken<ArrayList<BlockBean>>() {
-                        }.getType();
-                for (Map.Entry<String, StringBuilder> section : sections.entrySet()) {
-                    String json = section.getValue().toString().trim();
-                    ArrayList<BlockBean> blocks;
-                    try {
-                        blocks = codeModeGson.fromJson(json, blockListType);
-                    } catch (Exception badJson) {
-                        throw new IllegalStateException(Helper.getResString(
-                                R.string.design_code_mode_bad_section, section.getKey()));
-                    }
-                    if (blocks == null) {
-                        blocks = new ArrayList<>();
-                    }
-                    jC.a(sc_id).a(javaName, section.getKey(), blocks);
+                int imported = pro.sketchware.utility.ImportCodeHelper.importIntoProject(
+                        sc_id, projectFile, content, true);
+                if (imported <= 0) {
+                    throw new IllegalStateException(Helper.getResString(
+                            R.string.logic_import_code_no_methods));
                 }
                 runOnUiThread(() -> {
                     h();
                     codeModeOverlay.setVisibility(View.GONE);
                     codeModeActive = false;
-                    lockCodeModeChrome(false);
+                    codeModeXmlBuffer = null;
+                    codeModeJavaBuffer = null;
                     SketchwareUtil.toast(Helper.getResString(R.string.common_word_saved));
                     if (eventTabAdapter != null) {
                         eventTabAdapter.refreshEvents();
