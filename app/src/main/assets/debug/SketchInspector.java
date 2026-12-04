@@ -3,6 +3,10 @@ package <?package_name?>;
 import android.app.Activity;
 import android.app.Application;
 import android.content.BroadcastReceiver;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -20,8 +24,8 @@ import org.json.JSONObject;
 /**
  * Injected by Sketchware Pro (Dev Tools). Answers live layout-inspection
  * requests from the Sketchware IDE with the real, measured view tree of the
- * running app. Registration is skipped in non-debuggable builds, so release
- * builds stay silent.
+ * running app. Its initializer provider is added only to debug exports;
+ * release builds do not install the receiver.
  */
 public class SketchInspector {
 
@@ -42,23 +46,37 @@ public class SketchInspector {
     private static Activity resumedActivity;
     private static volatile long frameCountSinceLastSample;
     private static volatile long lastPerfSampleAt;
-    private static final long PERF_WINDOW_MS = 1000;
+    private static boolean registered;
+    private static final String IDE_PACKAGE = "<?inspector_ide_package?>";
+    private static final java.util.Map<Activity, android.view.ViewTreeObserver.OnDrawListener>
+            drawListeners = new java.util.WeakHashMap<>();
+
+    /** Present in generated manifests only for the IDE's debug export. */
+    public static class InitProvider extends ContentProvider {
+        @Override public boolean onCreate() {
+            Context context = getContext();
+            if (context != null && context.getApplicationContext() instanceof Application) {
+                registerInternal((Application) context.getApplicationContext());
+            }
+            return true;
+        }
+        @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
+        @Override public String getType(Uri u) { return null; }
+        @Override public Uri insert(Uri u, ContentValues v) { return null; }
+        @Override public int delete(Uri u, String s, String[] a) { return 0; }
+        @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+    }
 
     public static void register(final Application application) {
-        if ((application.getApplicationInfo().flags
-                & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
-            return; // never active in release builds
+        if ((application.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            registerInternal(application);
         }
-        /* FPS: count choreographer frames between two perf requests. */
-        android.view.Choreographer.getInstance().postFrameCallback(
-                new android.view.Choreographer.FrameCallback() {
-                    @Override
-                    public void doFrame(long frameTimeNanos) {
-                        frameCountSinceLastSample++;
-                        android.view.Choreographer.getInstance()
-                                .postFrameCallback(this);
-                    }
-                });
+    }
+
+    private static synchronized void registerInternal(final Application application) {
+        if (registered) return;
+        registered = true;
+        lastPerfSampleAt = android.os.SystemClock.elapsedRealtime();
         application.registerActivityLifecycleCallbacks(
                 new Application.ActivityLifecycleCallbacks() {
                     @Override
@@ -72,6 +90,10 @@ public class SketchInspector {
 
                     @Override
                     public void onActivityCreated(Activity activity, Bundle bundle) {
+                        View decor = activity.getWindow().getDecorView();
+                        android.view.ViewTreeObserver.OnDrawListener listener = () -> frameCountSinceLastSample++;
+                        decor.getViewTreeObserver().addOnDrawListener(listener);
+                        drawListeners.put(activity, listener);
                     }
 
                     @Override
@@ -88,6 +110,12 @@ public class SketchInspector {
 
                     @Override
                     public void onActivityDestroyed(Activity activity) {
+                        if (resumedActivity == activity) resumedActivity = null;
+                        android.view.ViewTreeObserver.OnDrawListener listener = drawListeners.remove(activity);
+                        if (listener != null && activity.getWindow() != null) {
+                            android.view.ViewTreeObserver observer = activity.getWindow().getDecorView().getViewTreeObserver();
+                            if (observer.isAlive()) observer.removeOnDrawListener(listener);
+                        }
                     }
                 });
 
@@ -96,7 +124,7 @@ public class SketchInspector {
             public void onReceive(Context context, Intent intent) {
                 try {
                     String replyPackage = intent.getStringExtra(EXTRA_REPLY_PACKAGE);
-                    if (replyPackage == null || replyPackage.isEmpty()) {
+                    if (!IDE_PACKAGE.equals(replyPackage)) {
                         return;
                     }
                     JSONObject result = new JSONObject();
@@ -106,9 +134,7 @@ public class SketchInspector {
                         android.os.Debug.getMemoryInfo(info);
                         result.put("ram_kb", info.getTotalPss());
                         long now = android.os.SystemClock.elapsedRealtime();
-                        long window = lastPerfSampleAt == 0L
-                                ? PERF_WINDOW_MS
-                                : Math.max(1, now - lastPerfSampleAt);
+                        long window = Math.max(1, now - lastPerfSampleAt);
                         result.put("fps", Math.round(
                                 frameCountSinceLastSample * 1000.0 / window));
                         frameCountSinceLastSample = 0L;

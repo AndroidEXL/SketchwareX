@@ -84,7 +84,9 @@ public class PerfMonitorActivity extends BaseAppCompatActivity {
         }
         String targetPackage = yB.c(lC.b(scId), "my_sc_pkg_name");
         if (targetPackage == null || targetPackage.isEmpty()) {
-            targetPackage = getPackageName();
+            android.widget.Toast.makeText(this, R.string.pm_missing_package,
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
         }
         Intent service = new Intent(this, PerfMonitorService.class);
         service.putExtra("pkg", targetPackage);

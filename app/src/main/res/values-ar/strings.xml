@@ -336,7 +336,9 @@
     <string name="pm_title">مراقب الأداء</string>
     <string name="pm_start">تشغيل المراقب العائم</string>
     <string name="pm_stop">إيقاف المراقب</string>
-    <string name="pm_hint">يعرض الرام والـ FPS للتطبيق المبني الشغّال (debug). اسحب الشريحة لتحريكها — اضغط عليها مطولاً لإيقافها. يلزم إعادة بناء التطبيق مرة واحدة ليصبح الكلاس بداخله.</string>
+    <string name="pm_hint">يعرض الرام وعدد إطارات الرسم في الثانية لتطبيق المشروع الشغّال (debug). الشاشة الثابتة قد تعرض 0 إطار. اسحب الشريحة لتحريكها أو اضغط مطولاً لإيقافها. بعد تحديث Sketchware أعد بناء تطبيق المشروع وثبّته وافتحه.</string>
+    <string name="pm_waiting_target">في انتظار تطبيق المشروع debug…</string>
+    <string name="pm_missing_package">اسم حزمة المشروع غير موجود</string>
     <string name="pm_notification_title">مراقب الأداء يعمل</string>
     <string name="pm_notification_text">الرام والـ FPS للتطبيق المبني</string>
     <string name="pm_stopped_toast">أُوقف المراقب</string>

@@ -84,6 +84,7 @@ public class PerfMonitorService extends Service {
     private int downWindowY;
     private long downAt;
     private long lastResponseAt;
+    private String pendingToken;
 
     private final Runnable sampleRunnable = new Runnable() {
         @Override
@@ -216,6 +217,7 @@ public class PerfMonitorService extends Service {
             @Override
             public void onReceive(Context context, Intent intent) {
                 try {
+                    if (pendingToken == null || !pendingToken.equals(intent.getStringExtra(EXTRA_TOKEN))) return;
                     String json = intent.getStringExtra(EXTRA_JSON);
                     if (json == null) {
                         return;
@@ -223,6 +225,8 @@ public class PerfMonitorService extends Service {
                     JSONObject result = new JSONObject(json);
                     int ramKb = result.optInt("ram_kb", -1);
                     int fps = result.optInt("fps", -1);
+                    if (!targetPackage.equals(result.optString("pkg")) || ramKb < 0 || fps < 0) return;
+                    pendingToken = null;
                     lastResponseAt = System.currentTimeMillis();
                     chip.setText(String.format("%d MB · %d fps",
                             Math.max(1, Math.round(ramKb / 1024f)), fps));
@@ -240,13 +244,14 @@ public class PerfMonitorService extends Service {
 
     private void sample() {
         String token = UUID.randomUUID().toString();
+        pendingToken = token;
         Intent request = new Intent(ACTION_PERF_REQUEST);
         request.setPackage(targetPackage);
         request.putExtra(EXTRA_REPLY_PACKAGE, getPackageName());
         request.putExtra(EXTRA_TOKEN, token);
         sendBroadcast(request);
         if (System.currentTimeMillis() - lastResponseAt > STALL_MS) {
-            chip.setText("– MB · – fps");
+            chip.setText(getString(R.string.pm_waiting_target));
         }
     }
 

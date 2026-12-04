@@ -70,13 +70,13 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
             finish();
             return;
         }
-        if (xmlName.endsWith(".xml")) {
-            xmlName = xmlName.substring(0, xmlName.length() - 4);
+        if (!xmlName.endsWith(".xml")) {
+            xmlName += ".xml";
         }
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setTitle(R.string.li_title);
-        toolbar.setSubtitle(xmlName + ".xml");
+        toolbar.setSubtitle(xmlName);
         toolbar.setNavigationOnClickListener(Helper.getBackPressedClickListener(this));
         toolbar.inflateMenu(R.menu.menu_layout_inspector);
         toolbar.setOnMenuItemClickListener(this::onMenuItemClicked);
@@ -123,6 +123,7 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
     private final LiveAdapter liveAdapter = new LiveAdapter();
     private BroadcastReceiver liveReceiver;
     private final List<LiveNode> liveNodes = new ArrayList<>();
+    private float liveDensity = 1f;
 
     /** Asks the built, running project APK for its real view tree. The injected
      * SketchInspector class answers with a broadcast carrying measured
@@ -194,10 +195,17 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
     private void parseLiveResult(JSONObject result) {
         try {
             liveNodes.clear();
+            liveDensity = (float) result.optDouble("density", 1.0);
+            if (liveDensity <= 0f) liveDensity = 1f;
             JSONObject tree = result.optJSONObject("tree");
             if (tree != null) {
                 buildLiveNodes(tree, 0);
             }
+            if (tree == null) {
+                SketchwareUtil.toastError(getString(R.string.li_live_failed));
+                return;
+            }
+            findViewById(R.id.tv_no_views).setVisibility(View.GONE);
             String activity = result.optString("activity", "");
             ((MaterialToolbar) findViewById(R.id.toolbar)).setSubtitle(
                     activity.isEmpty() ? "live" : activity);
@@ -208,6 +216,17 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
         } catch (Exception e) {
             SketchwareUtil.toastError(getString(R.string.li_live_failed));
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        liveHandler.removeCallbacksAndMessages(null);
+        if (liveReceiver != null) {
+            try { unregisterReceiver(liveReceiver); } catch (Exception ignored) { }
+            liveReceiver = null;
+        }
+        liveBusy.set(false);
+        super.onDestroy();
     }
 
     private void buildLiveNodes(JSONObject node, int depth) {
@@ -259,23 +278,13 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
         }
 
         private void appendExpanded(List<LiveNode> all, List<LiveNode> out) {
+            int hiddenBelow = -1;
             for (LiveNode node : all) {
+                if (hiddenBelow >= 0 && node.depth > hiddenBelow) continue;
+                hiddenBelow = -1;
                 out.add(node);
-                if (node.hasChildren() && node.expanded) {
-                    appendExpanded(childrenOf(all, node), out);
-                }
+                if (node.hasChildren() && !node.expanded) hiddenBelow = node.depth;
             }
-        }
-
-        private List<LiveNode> childrenOf(List<LiveNode> all, LiveNode parent) {
-            List<LiveNode> children = new ArrayList<>();
-            boolean afterParent = false;
-            for (LiveNode node : all) {
-                if (afterParent && node.depth <= parent.depth) break;
-                if (afterParent && node.depth == parent.depth + 1) children.add(node);
-                if (!afterParent && node.data == parent.data) afterParent = true;
-            }
-            return children;
         }
 
         @NonNull
@@ -338,7 +347,7 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
 
         private void bindLiveDetails(ViewGroup container, LiveNode node) {
             JSONObject data = node.data;
-            float density = (float) data.optDouble("density", 1.0);
+            float density = liveDensity;
             addDetail(container, "class", data.optString("cls", ""));
             int w = data.optInt("w"), h = data.optInt("h");
             addDetail(container, "measured", pxToDp(w, density) + " × "
@@ -601,23 +610,13 @@ public class LayoutInspectorActivity extends BaseAppCompatActivity {
         }
 
         private void appendExpanded(List<TreeNode> all, List<TreeNode> out) {
+            int hiddenBelow = -1;
             for (TreeNode node : all) {
+                if (hiddenBelow >= 0 && node.depth > hiddenBelow) continue;
+                hiddenBelow = -1;
                 out.add(node);
-                if (node.hasChildren && node.expanded) {
-                    appendExpanded(childrenOf(all, node), out);
-                }
+                if (node.hasChildren && !node.expanded) hiddenBelow = node.depth;
             }
-        }
-
-        private List<TreeNode> childrenOf(List<TreeNode> all, TreeNode parent) {
-            List<TreeNode> children = new ArrayList<>();
-            boolean afterParent = false;
-            for (TreeNode node : all) {
-                if (afterParent && node.depth <= parent.depth) break;
-                if (afterParent && node.depth == parent.depth + 1) children.add(node);
-                if (!afterParent && node.bean == parent.bean) afterParent = true;
-            }
-            return children;
         }
 
         @NonNull

@@ -873,7 +873,9 @@ ACTION_VIEW
     <string name="pm_title">Performance Monitor</string>
     <string name="pm_start">Start floating monitor</string>
     <string name="pm_stop">Stop monitor</string>
-    <string name="pm_hint">Shows RAM and FPS of the running built app (debug). Drag the chip to move it — long-press it to stop. Requires the app to be rebuilt once so the monitor class is inside it.</string>
+    <string name="pm_hint">Shows RAM and drawn frames per second for the running project debug app. A still screen can show 0 fps. Drag the chip to move it or long-press to stop. Rebuild, install and open the project debug app after updating Sketchware.</string>
+    <string name="pm_waiting_target">Waiting for project debug app…</string>
+    <string name="pm_missing_package">Project package name is missing</string>
     <string name="pm_notification_title">Performance monitor running</string>
     <string name="pm_notification_text">RAM and FPS of the built app</string>
     <string name="pm_stopped_toast">Monitor stopped</string>

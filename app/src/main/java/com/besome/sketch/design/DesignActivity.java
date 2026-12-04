@@ -1594,7 +1594,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
      */
     void toLayoutInspector() {
         launchActivity(com.besome.sketch.design.LayoutInspectorActivity.class, null,
-                new Pair<>("xml_name", Helper.getText(fileName)));
+                new Pair<>("xml_name", projectFile.getXmlName()));
     }
 
     /**

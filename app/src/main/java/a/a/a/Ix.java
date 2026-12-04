@@ -522,6 +522,14 @@ public class Ix {
         }
         AndroidManifestInjector.getAppAttrs(applicationTag, c.sc_id);
 
+        if (c.isDebugBuild) {
+            XmlBuilder inspectorProvider = new XmlBuilder("provider");
+            inspectorProvider.addAttribute("android", "name", c.packageName + ".SketchInspector$InitProvider");
+            inspectorProvider.addAttribute("android", "authorities", c.packageName + ".sketchware.inspector.init");
+            inspectorProvider.addAttribute("android", "exported", "false");
+            applicationTag.addChildNode(inspectorProvider);
+        }
+
         boolean hasDebugActivity = false;
         for (ProjectFileBean projectFileBean : b) {
             if (!projectFileBean.fileName.contains("_fragment")) {

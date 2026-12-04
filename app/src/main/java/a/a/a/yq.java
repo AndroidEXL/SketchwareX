@@ -451,6 +451,7 @@ public class yq {
                 "debug" + File.separator + "SketchInspector.java"
         );
         inspectorContent = PACKAGE_PLACEHOLDER_PATTERN.matcher(inspectorContent).replaceAll(packageName);
+        inspectorContent = inspectorContent.replace("<?inspector_ide_package?>", context.getPackageName());
         fileUtil.b(javaFilesPath + File.separator + packageNameAsFolders + File.separator + "SketchInspector.java", inspectorContent);
 
         File debugActivityFile = new File(javaDir, "DebugActivity.java");
@@ -513,7 +514,8 @@ public class yq {
                 sketchApplicationFileContent = sketchApplicationFileContent.replaceAll(
                         "package " + packageName + ";", "package " + customClassPackage + ";");
 
-                String imports = "import android.util.Log;\nimport " + packageName + ".DebugActivity;";
+                String imports = "import android.util.Log;\nimport " + packageName + ".DebugActivity;"
+                        + "\nimport " + packageName + ".SketchInspector;";
                 if (logcatEnabled) {
                     imports += "\nimport " + packageName + ".SketchLogger;";
                 }
