@@ -381,4 +381,6 @@
     <string name="manager_folder_index_error">تعذر حفظ بيانات الفولدرات</string>
     <string name="manager_no_supported_resources">لا توجد ملفات مدعومة داخل هذا الفولدر.</string>
     <string name="manager_import_adjusted">تم تخطي بعض الملفات أو تغيير أسمائها لضمان صلاحية أسماء الموارد وعدم تكرارها.</string>
+    <string name="gb_build_succeeded">نجح البناء</string>
+    <string name="gb_build_failed">فشل البناء — تم الاحتفاظ بالملفات السابقة</string>
 </resources>

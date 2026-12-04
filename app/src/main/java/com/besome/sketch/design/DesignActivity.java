@@ -1706,10 +1706,12 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
             if (activity == null) return;
 
             try {
-                var q = activity.q;
                 var sc_id = DesignActivity.sc_id;
-                onProgress(Helper.getResString(R.string.design_progress_deleting_temp_files), 1);
-                FileUtil.deleteFile(q.projectMyscPath);
+                File currentBuild = new File(activity.q.projectMyscPath);
+                File attempt = pro.sketchware.activities.build.BuildDirectoryTransaction
+                        .createAttempt(currentBuild, "attempt");
+                var q = new yq(activity.getApplicationContext(), attempt.getAbsolutePath(), lC.b(sc_id));
+                onProgress(Helper.getResString(R.string.design_progress_generating_source), 1);
 
                 q.c(activity.getApplicationContext());
                 q.a();
@@ -1818,6 +1820,7 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
                     return;
                 }
 
+                pro.sketchware.activities.build.BuildDirectoryTransaction.publish(attempt, currentBuild);
                 activity.runOnUiThread(() -> AnalyticsHelper.logExportProject(activity, "debug_apk", activity.sc_id, true));
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed()) activity.installBuiltApk(runTarget);

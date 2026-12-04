@@ -42,7 +42,7 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String scId;
     private String gradleDir;
-    private String projectDir;
+    private File attemptDir;
     private TerminalSession session;
     private TextView logText;
     private TextView statusText;
@@ -59,11 +59,10 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
         setContentView(R.layout.activity_gradle_build);
 
         scId = getIntent().getStringExtra("sc_id");
-        if (scId == null || scId.isEmpty()) {
+        if (scId == null || !scId.matches("[0-9]+")) {
             finish();
             return;
         }
-        projectDir = wq.b(scId);
         gradleDir = new File(new File(EnvironmentRoot(), ".sketchware/mysc"),
                 scId + "-gradle").getAbsolutePath();
 
@@ -111,13 +110,38 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
             buildFinished = true;
             return;
         }
-        if (!prepareGradleProject()) {
-            statusText.setText(R.string.gb_prepare_failed);
-            appendLog("=== ERROR: could not prepare " + gradleDir + " ===");
-            buildFinished = true;
+        statusText.setText(R.string.gb_running);
+        appendLog("=== Preparing project sources ===");
+        new Thread(() -> {
+            try {
+                File attempts = new File(gradleDir, "attempts");
+                if (!attempts.isDirectory() && !attempts.mkdirs()) throw new IOException("Cannot create attempts directory");
+                attemptDir = BuildDirectoryTransaction.createAttempt(new File(attempts, "project"), "build");
+                GitHubActionsBuildActivity.generateProject(getApplicationContext(), scId, attemptDir);
+                prepareGeneratedGradleFiles(attemptDir);
+                handler.post(this::startPreparedBuild);
+            } catch (Exception e) {
+                handler.post(() -> {
+                    appendLog("prepare error: " + e.getMessage());
+                    statusText.setText(R.string.gb_prepare_failed);
+                    buildFinished = true;
+                    ACTIVE_BUILDS.remove(scId);
+                });
+            }
+        }).start();
+    }
+
+    private void startPreparedBuild() {
+        if (isFinishing() || isDestroyed()) {
+            ACTIVE_BUILDS.remove(scId);
             return;
         }
-        writeBuildScript();
+        if (!writeBuildScript()) {
+            statusText.setText(R.string.gb_prepare_failed);
+            buildFinished = true;
+            ACTIVE_BUILDS.remove(scId);
+            return;
+        }
 
         appendLog("$ bash /sdcard/.sketchware/mysc/" + scId + "-gradle/build.sh");
         statusText.setText(R.string.gb_running);
@@ -131,132 +155,44 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
         handler.postDelayed(() -> {
             if (session != null && session.isRunning()) {
                 String command = "bash /sdcard/.sketchware/mysc/" + scId
-                        + "-gradle/build.sh; echo; echo '[SKETCHWARE_BUILD_EXITED '$?' ]'\n";
+                        + "-gradle/build.sh; rc=$?; echo \"[SKETCHWARE_BUILD_EXITED $rc]\"; exit \"$rc\"\n";
                 byte[] data = command.getBytes(StandardCharsets.UTF_8);
                 session.write(data, 0, data.length);
             }
         }, 1200);
     }
 
-    /** Creates the gradle project skeleton under gradleDir when it is empty. */
-    private boolean prepareGradleProject() {
-        try {
-            File root = new File(gradleDir);
-            if (!root.exists() && !root.mkdirs()) {
-                return false;
-            }
-            File appGradle = new File(root, "app/build.gradle");
-            if (appGradle.exists()) {
-                return true; // already scaffolded
-            }
-            File src = new File(projectDir);
-            File resTarget = new File(root, "app/src/main/res");
-            copyDir(new File(src, "resources"), resTarget);
-            copyDir(new File(src, "assets"), new File(root, "app/src/main/assets"));
-            File fonts = new File(src, "fonts");
-            if (fonts.isDirectory()) {
-                copyDir(fonts, new File(root, "app/src/main/assets/fonts"));
-            }
-
-            String manifest = "";
-            File manifestFile = new File(src, "bin/AndroidManifest.xml");
-            if (manifestFile.isFile()) {
-                manifest = readFile(manifestFile);
-            }
-            String pkg = "com.sketchware." + scId;
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("package\\s*=\\s*\"([^\"]+)\"").matcher(manifest);
-            if (matcher.find()) {
-                pkg = matcher.group(1);
-            }
-            // AGP 8 forbids a package attribute in the manifest
-            manifest = manifest.replaceFirst("\\s*package\\s*=\\s*\"[^\"]+\"", "");
-            if (!manifest.isEmpty()) {
-                writeFile(new File(root, "app/src/main/AndroidManifest.xml"), manifest);
-            }
-
-            writeFile(new File(root, "settings.gradle"),
-                    "rootProject.name = \"Sketchware-" + scId + "\"\n"
-                    + "include ':app'\n");
-            writeFile(new File(root, "build.gradle"),
-                    "plugins {\n"
-                    + "    id 'com.android.application' version '8.2.2' apply false\n"
-                    + "}\n");
-            writeFile(new File(root, "gradle.properties"),
-                    "android.useAndroidX=true\n"
-                    + "org.gradle.jvmargs=-Xmx2048m\n");
-            writeFile(new File(root, "app/build.gradle"),
-                    "plugins {\n"
-                    + "    id 'com.android.application'\n"
-                    + "}\n"
-                    + "android {\n"
-                    + "    namespace '" + pkg + "'\n"
-                    + "    compileSdk 34\n"
-                    + "    defaultConfig {\n"
-                    + "        applicationId '" + pkg + "'\n"
-                    + "        minSdk 26\n"
-                    + "        targetSdk 34\n"
-                    + "        versionCode 1\n"
-                    + "        versionName \"1.0\"\n"
-                    + "    }\n"
-                    + "    compileOptions {\n"
-                    + "        sourceCompatibility JavaVersion.VERSION_17\n"
-                    + "        targetCompatibility JavaVersion.VERSION_17\n"
-                    + "    }\n"
-                    + "}\n");
-            return true;
-        } catch (Exception e) {
-            appendLog("prepare error: " + e.getMessage());
-            return false;
-        }
+    /** AGP expects namespace on the android block and no package on the manifest. */
+    private void prepareGeneratedGradleFiles(File root) throws IOException {
+        File module = new File(root, "app/build.gradle");
+        String gradle = readFile(module);
+        java.util.regex.Matcher namespace = java.util.regex.Pattern.compile(
+                "(?m)^\\s*namespace\\s+([\"'][^\"']+[\"'])\\s*$").matcher(gradle);
+        if (!namespace.find()) throw new IOException("Generated Gradle namespace is missing");
+        String value = namespace.group(1);
+        gradle = namespace.replaceFirst("");
+        gradle = gradle.replaceFirst("android\\s*\\{", "android {\n    namespace " + value);
+        writeFile(module, gradle);
+        File manifest = new File(root, "app/src/main/AndroidManifest.xml");
+        String xml = readFile(manifest).replaceFirst(
+                "(?s)(<manifest\\b[^>]*?)\\s+package\\s*=\\s*\"[^\"]*\"", "$1");
+        writeFile(manifest, xml);
     }
 
-    private void writeBuildScript() {
-        StringBuilder s = new StringBuilder();
-        s.append("#!/bin/bash\n");
-        s.append("# Sketchware Gradle build script (generated)\n");
-        s.append("set -o pipefail\n");
-        s.append("GR=\"/sdcard/.sketchware/mysc/").append(scId).append("-gradle\"\n");
-        s.append("cd \"$GR\" || { echo \"ERROR: cannot cd $GR\"; exit 1; }\n");
-        s.append("export ANDROID_HOME=\"$GR/sdk\"\n");
-        s.append("export ANDROID_SDK_ROOT=\"$ANDROID_HOME\"\n");
-        s.append("echo \"=== [1/4] Preparing Java (JDK 17) ===\"\n");
-        s.append("if ! command -v java >/dev/null 2>&1; then\n");
-        s.append("  apt-get update -y && apt-get install -y openjdk-17-jdk-headless\n");
-        s.append("fi\n");
-        s.append("java -version || { echo \"ERROR: Java setup failed\"; exit 1; }\n");
-        s.append("echo \"=== [2/4] Preparing Gradle 8.7 ===\"\n");
-        s.append("if [ ! -x \"$GR/gradle-8.7/bin/gradle\" ]; then\n");
-        s.append("  curl -fL -o gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip");
-        s.append(" && unzip -oq gradle.zip && rm -f gradle.zip\n");
-        s.append("fi\n");
-        s.append("[ -x \"$GR/gradle-8.7/bin/gradle\" ] || { echo \"ERROR: Gradle download failed\"; exit 1; }\n");
-        s.append("echo \"=== [3/4] Preparing Android SDK (platform 34 + build-tools) ===\"\n");
-        s.append("if [ ! -d \"$GR/sdk/cmdline-tools\" ]; then\n");
-        s.append("  mkdir -p \"$GR/sdk/cmdline-tools\"\n");
-        s.append("  curl -fL -o sdk.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip");
-        s.append(" && unzip -oq sdk.zip -d \"$GR/sdk/cmdline-tools\" && rm -f sdk.zip\n");
-        s.append("fi\n");
-        s.append("SDKM=\"$(find \"$GR/sdk/cmdline-tools\" -name sdkmanager -type f | head -1)\"\n");
-        s.append("[ -n \"$SDKM\" ] || { echo \"ERROR: SDK tools download failed\"; exit 1; }\n");
-        s.append("yes | \"$SDKM\" --sdk_root=\"$ANDROID_HOME\" --licenses >/dev/null 2>&1\n");
-        s.append("\"$SDKM\" --sdk_root=\"$ANDROID_HOME\" \"platforms;android-34\" \"build-tools;34.0.0\" \"platform-tools\"\n");
-        s.append("echo \"=== [4/4] Gradle build (assembleDebug) ===\"\n");
-        s.append("\"$GR/gradle-8.7/bin/gradle\" -p \"$GR\" assembleDebug --no-daemon\n");
-        s.append("RC=$?\n");
-        s.append("if [ $RC -eq 0 ]; then\n");
-        s.append("  mkdir -p \"$GR/output\"\n");
-        s.append("  find \"$GR/app/build/outputs\" -name \"*.apk\" -exec cp {} \"$GR/output/\" \\; 2>/dev/null\n");
-        s.append("  echo \"=== BUILD DONE - APK copied to $GR/output ===\"\n");
-        s.append("else\n");
-        s.append("  echo \"=== BUILD FAILED (exit $RC) - check the log above ===\"\n");
-        s.append("fi\n");
-        try {
-            File script = new File(gradleDir, "build.sh");
-            writeFile(script, s.toString());
-            script.setExecutable(true);
-        } catch (Exception e) {
+    private boolean writeBuildScript() {
+        try (java.io.InputStream in = getAssets().open("devtools/gradle-local.sh");
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            String script = new String(out.toByteArray(), StandardCharsets.UTF_8)
+                    .replace("@@SC_ID@@", scId)
+                    .replace("@@ATTEMPT@@", attemptDir.getName());
+            writeFile(new File(gradleDir, "build.sh"), script);
+            return true;
+        } catch (IOException e) {
             appendLog("script error: " + e.getMessage());
+            return false;
         }
     }
 
@@ -351,8 +287,16 @@ public class GradleBuildActivity extends BaseAppCompatActivity implements Termin
         buildFinished = true;
         ACTIVE_BUILDS.remove(scId);
         refreshTranscript();
-        statusText.setText(R.string.gb_finished);
-        SketchwareUtil.toast(getString(R.string.gb_finished));
+        String transcript = logText.getText().toString();
+        java.util.regex.Matcher result = java.util.regex.Pattern
+                .compile("\\[SKETCHWARE_BUILD_EXITED ([0-9]+)\\]").matcher(transcript);
+        String code = null;
+        while (result.find()) code = result.group(1);
+        if ("0".equals(code)) {
+            statusText.setText(R.string.gb_build_succeeded);
+        } else {
+            statusText.setText(R.string.gb_build_failed);
+        }
     }
 
     @Override

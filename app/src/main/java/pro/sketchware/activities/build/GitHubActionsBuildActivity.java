@@ -2,6 +2,7 @@ package pro.sketchware.activities.build;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -335,14 +336,17 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                 return;
             }
             post(() -> setStatus(getString(R.string.ga_downloading)));
-            File zip = new File(getCacheDir(), "sketchware-apk.zip");
+            File zip = new File(getCacheDir(), "sketchware-apk-" + java.util.UUID.randomUUID() + ".zip");
             GitHubApiClient.downloadRawFile(token, archiveUrl, zip);
 
             File downloadDir = new File("/sdcard/Download");
             if (!downloadDir.isDirectory() && !downloadDir.mkdirs()) {
                 downloadDir = getExternalFilesDir(null);
             }
-            File target = new File(downloadDir, "SketchwarePro-" + scId + ".apk");
+            if (downloadDir == null) throw new IOException("No download directory available");
+            String uniqueName = "SketchwarePro-" + scId + "-" + runId + "-" + java.util.UUID.randomUUID();
+            File target = new File(downloadDir, uniqueName + ".apk");
+            File partial = new File(downloadDir, uniqueName + ".partial");
             try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
                     new java.io.BufferedInputStream(new java.io.FileInputStream(zip)))) {
                 java.util.zip.ZipEntry entry;
@@ -352,7 +356,7 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                     if (entry.isDirectory() || !entry.getName().endsWith(".apk")) {
                         continue;
                     }
-                    try (java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                    try (java.io.OutputStream out = new java.io.FileOutputStream(partial)) {
                         int n;
                         while ((n = zin.read(buffer)) != -1) {
                             out.write(buffer, 0, n);
@@ -366,6 +370,7 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
                     return;
                 }
             }
+            if (!partial.renameTo(target)) throw new IOException("Could not finalize downloaded APK");
             zip.delete();
             post(() -> {
                 appendLog("=== APK saved to " + target.getAbsolutePath() + " ===");
@@ -534,11 +539,14 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
      * which a remote CI could never compile.
      */
     private File convertProject() throws Exception {
+        // Generate in a separate attempt: a failure must not erase the old build.
+        File attempt = BuildDirectoryTransaction.createAttempt(new File(wq.d(scId)), "actions");
+        return generateProject(getApplicationContext(), scId, attempt);
+    }
+
+    static File generateProject(Context context, String scId, File attempt) throws Exception {
         HashMap<String, Object> scMetadata = lC.b(scId);
-        yq projectMetadata = new yq(getApplicationContext(), wq.d(scId), scMetadata);
-        /* mysc/<sc_id> is a pure build directory: wipe any stale generated content
-         * (the raw design data under data/<sc_id> is NOT touched). */
-        FileUtil.deleteFile(projectMetadata.projectMyscPath);
+        yq projectMetadata = new yq(context, attempt.getAbsolutePath(), scMetadata);
 
         hC hCVar = new hC(scId);
         kC kCVar = new kC(scId);
@@ -551,10 +559,10 @@ public class GitHubActionsBuildActivity extends BaseAppCompatActivity {
         iCVar.i();
 
         /* Extract project type template */
-        projectMetadata.a(getApplicationContext(), wq.e("600"));
+        projectMetadata.a(context, wq.e("600"));
 
         /* Start generating project files */
-        ProjectBuilder builder = new ProjectBuilder(this, projectMetadata);
+        ProjectBuilder builder = new ProjectBuilder(context, projectMetadata);
         projectMetadata.a(iCVar, hCVar, eCVar, yq.ExportType.ANDROID_STUDIO);
         builder.buildBuiltInLibraryInformation();
         projectMetadata.b(hCVar, eCVar, iCVar, builder.getBuiltInLibraryManager());

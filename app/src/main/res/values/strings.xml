@@ -1334,4 +1334,6 @@ ACTION_VIEW
     <string name="manager_folder_index_error">Could not save folder information</string>
     <string name="manager_no_supported_resources">No supported resources were found in this folder.</string>
     <string name="manager_import_adjusted">Some files were skipped or renamed to keep resource names valid and unique.</string>
+    <string name="gb_build_succeeded">Build succeeded</string>
+    <string name="gb_build_failed">Build failed — previous files were kept</string>
 </resources>
