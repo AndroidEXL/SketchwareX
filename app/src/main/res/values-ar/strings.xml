@@ -301,7 +301,7 @@
     <string name="logic_import_code_failed">فشل الاستيراد: %1$s</string>
     <string name="design_drawer_subheader_dev_tools">أدوات المطوّر</string>
     <string name="design_drawer_menu_title_layout_inspector">فاحص الواجهة</string>
-    <string name="design_drawer_menu_description_layout_inspector">استعرض شجرة عناصر الصفحة الحالية</string>
+    <string name="design_drawer_menu_description_layout_inspector">افحص عناصر تطبيق المشروع أثناء تشغيله</string>
     <string name="li_title">فاحص الواجهة</string>
     <string name="li_empty_page">لا توجد عناصر في هذه الصفحة بعد</string>
     <string name="li_children_count">%1$d عنصر فرعي</string>
@@ -383,4 +383,15 @@
     <string name="manager_import_adjusted">تم تخطي بعض الملفات أو تغيير أسمائها لضمان صلاحية أسماء الموارد وعدم تكرارها.</string>
     <string name="gb_build_succeeded">نجح البناء</string>
     <string name="gb_build_failed">فشل البناء — تم الاحتفاظ بالملفات السابقة</string>
+    <string name="li_debug_title">فحص التطبيق أثناء التشغيل</string>
+    <string name="li_debug_description">افتح نسخة Debug من تطبيق المشروع مرة، وارجع هنا لتشغيل Debug، ثم افتح التطبيق مرة أخرى. اضغط على أي عنصر محدد بإطار لعرض تفاصيله داخل التطبيق. للإيقاف اضغط علامة الإغلاق داخل التطبيق أو أوقف Debug من هنا. لا يلزم إذن الظهور فوق التطبيقات. بعد تحديث Sketchware أعد بناء تطبيق المشروع لإضافة الفاحص.</string>
+    <string name="li_debug_start">تشغيل Debug</string>
+    <string name="li_debug_stop">إيقاف Debug</string>
+    <string name="li_debug_open_app">فتح تطبيق المشروع</string>
+    <string name="li_debug_connecting">جارٍ الاتصال بتطبيق المشروع…</string>
+    <string name="li_debug_on">Debug شغّال — افتح تطبيق المشروع</string>
+    <string name="li_debug_off">Debug متوقف</string>
+    <string name="li_debug_unavailable">لا يوجد رد. افتح نسخة Debug بعد إعادة بنائها، وارجع هنا ثم حاول مرة أخرى.</string>
+    <string name="li_debug_missing_package">اسم حزمة المشروع غير موجود.</string>
+    <string name="li_debug_not_installed">تعذّر فتح تطبيق المشروع. تأكد من تثبيته.</string>
 </resources>

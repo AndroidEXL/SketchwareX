@@ -838,7 +838,7 @@ ACTION_VIEW
     <string name="design_drawer_menu_title_logcat_reader">Logcat Reader Manager</string>
     <string name="design_drawer_subheader_dev_tools">Dev Tools</string>
     <string name="design_drawer_menu_title_layout_inspector">Layout Inspector</string>
-    <string name="design_drawer_menu_description_layout_inspector">Inspect the view tree of the current page</string>
+    <string name="design_drawer_menu_description_layout_inspector">Inspect views inside the running project app</string>
     <string name="li_title">Layout Inspector</string>
     <string name="li_empty_page">This page has no views yet</string>
     <string name="li_children_count">%1$d children</string>
@@ -1336,4 +1336,15 @@ ACTION_VIEW
     <string name="manager_import_adjusted">Some files were skipped or renamed to keep resource names valid and unique.</string>
     <string name="gb_build_succeeded">Build succeeded</string>
     <string name="gb_build_failed">Build failed — previous files were kept</string>
+    <string name="li_debug_title">Inspect the running app</string>
+    <string name="li_debug_description">Open your project’s debug APK once, return here and start Debug, then open it again. Tap any outlined view to see its details inside the app. Tap the close button there or stop Debug here. No overlay permission is needed. Update and rebuild the project APK to add the inspector.</string>
+    <string name="li_debug_start">Start Debug</string>
+    <string name="li_debug_stop">Stop Debug</string>
+    <string name="li_debug_open_app">Open project app</string>
+    <string name="li_debug_connecting">Connecting to the project app…</string>
+    <string name="li_debug_on">Debug is on — open the project app</string>
+    <string name="li_debug_off">Debug is off</string>
+    <string name="li_debug_unavailable">No response. Open the rebuilt debug APK, return here, then try again.</string>
+    <string name="li_debug_missing_package">Project package name is missing.</string>
+    <string name="li_debug_not_installed">Could not open the project app. Make sure it is installed.</string>
 </resources>

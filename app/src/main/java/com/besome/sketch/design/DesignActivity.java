@@ -1590,11 +1590,10 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
     }
 
     /**
-     * Opens the Dev Tools {@link LayoutInspectorActivity} for the current page.
+     * Opens the Dev Tools {@link LayoutInspectorActivity} for the running project.
      */
     void toLayoutInspector() {
-        launchActivity(com.besome.sketch.design.LayoutInspectorActivity.class, null,
-                new Pair<>("xml_name", projectFile.getXmlName()));
+        launchActivity(com.besome.sketch.design.LayoutInspectorActivity.class, null);
     }
 
     /**

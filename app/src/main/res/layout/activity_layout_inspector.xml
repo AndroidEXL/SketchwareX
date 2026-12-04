@@ -5,35 +5,39 @@
     android:layout_height="match_parent"
     android:background="?attr/colorSurface"
     android:orientation="vertical">
-
     <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
         android:fitsSystemWindows="true">
-
         <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:navigationIcon="?attr/homeAsUpIndicator" />
+            android:id="@+id/toolbar" android:layout_width="match_parent"
+            android:layout_height="wrap_content" app:navigationIcon="?attr/homeAsUpIndicator" />
     </com.google.android.material.appbar.AppBarLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/view_tree"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-        <TextView
-            android:id="@+id/tv_no_views"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="@string/li_empty_page"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="15sp"
-            android:visibility="gone" />
-    </FrameLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="20dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/li_debug_title" android:textSize="20sp"
+                android:textStyle="bold" android:textColor="?attr/colorOnSurface" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:text="@string/li_debug_description"
+                android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant" />
+            <TextView android:id="@+id/li_debug_status" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                android:text="@string/li_debug_connecting" android:textStyle="bold"
+                android:textColor="?attr/colorOnSurface" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/li_debug_start" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="20dp"
+                android:text="@string/li_debug_start" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/li_debug_stop" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/li_debug_stop"
+                style="@style/Widget.Material3.Button.OutlinedButton" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/li_open_app" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/li_debug_open_app"
+                style="@style/Widget.Material3.Button.TextButton" />
+        </LinearLayout>
+    </ScrollView>
 </LinearLayout>
